@@ -1,0 +1,105 @@
+{% extends "base_app.html" %}
+{% block title %}Test Results — GATE LMS{% endblock %}
+
+{% block sidebar %}
+<span class="sidebar-label">Overview</span>
+<a href="/admin"               class="sidebar-item" data-href="/admin"><span class="sidebar-icon">📊</span>Dashboard</a>
+<a href="/admin/students"      class="sidebar-item" data-href="/admin/students"><span class="sidebar-icon">👥</span>Students</a>
+<a href="/admin/results"       class="sidebar-item" data-href="/admin/results"><span class="sidebar-icon">📝</span>Test Results</a>
+<span class="sidebar-label">Management</span>
+<a href="/admin/sme"           class="sidebar-item" data-href="/admin/sme"><span class="sidebar-icon">🧑‍🏫</span>SME Accounts</a>
+<a href="/admin/subscriptions" class="sidebar-item" data-href="/admin/subscriptions"><span class="sidebar-icon">💳</span>Subscriptions</a>
+<a href="/admin/revenue"       class="sidebar-item" data-href="/admin/revenue"><span class="sidebar-icon">💰</span>Revenue</a>
+<span class="sidebar-label">Tools</span>
+<a href="/admin/notifications" class="sidebar-item" data-href="/admin/notifications"><span class="sidebar-icon">🔔</span>Notifications</a>
+<a href="/admin/live-classes"  class="sidebar-item" data-href="/admin/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<a href="/admin/analytics"     class="sidebar-item" data-href="/admin/analytics"><span class="sidebar-icon">📈</span>Analytics</a>
+<a href="/admin/exam-date"     class="sidebar-item" data-href="/admin/exam-date"><span class="sidebar-icon">📅</span>Exam Date</a>
+<a href="/admin/emails"        class="sidebar-item" data-href="/admin/emails"><span class="sidebar-icon">📧</span>Email Reminders</a>
+<span class="sidebar-label">Account</span>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header flex justify-between items-center" style="flex-wrap:wrap;gap:12px;">
+  <div><h2>Test Results</h2><p>All student test submissions — chapter, subchapter, and mock tests.</p></div>
+  <button class="btn-ghost btn-sm" onclick="exportCSV()">⬇ Export CSV</button>
+</div>
+
+<div class="flex gap-3 mb-6 flex-wrap">
+  <select id="filter-type" class="form-control" style="max-width:200px;" onchange="filterResults()">
+    <option value="">All Test Types</option>
+    <option value="subchapter">Subchapter Test</option>
+    <option value="chapter">Chapter Test</option>
+    <option value="mock">Mock Test</option>
+  </select>
+  <input type="text" id="filter-search" class="form-control" style="max-width:260px;" placeholder="Search student ID or test…" oninput="filterResults()">
+</div>
+
+<div class="card" style="padding:0;overflow:hidden;">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Student</th><th>Test</th><th>Type</th><th>Score</th><th>Correct</th><th>Wrong</th><th>Date</th></tr></thead>
+      <tbody id="results-tbody"><tr><td colspan="7" style="color:var(--muted);">Loading…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let ALL_RESULTS = [];
+
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (!Auth.requireRole(["admin","central_admin"])) return;
+  try {
+    ALL_RESULTS = await API.adminResults();
+    renderResults(ALL_RESULTS);
+  } catch(e) { toast(e.message,"error"); }
+});
+
+function renderResults(list) {
+  const tbody = $("results-tbody");
+  const submitted = list.filter(r => r.status === "submitted");
+  if (!submitted.length) { tbody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);">No results yet.</td></tr>`; return; }
+  tbody.innerHTML = submitted.map(r => {
+    const pct    = typeof r.percentage === "number" ? r.percentage.toFixed(1)+"%" : "—";
+    const badge  = typeof r.percentage === "number"
+      ? `<span class="badge ${r.percentage>=60?'badge-green':r.percentage>=40?'badge-amber':'badge-red'}">${pct}</span>`
+      : `<span class="badge badge-gray">${pct}</span>`;
+    const score  = r.score != null ? `${parseFloat(r.score).toFixed(2)} / ${parseFloat(r.max_marks||0).toFixed(2)}` : "—";
+    const date   = r.submitted_at ? new Date(r.submitted_at).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"2-digit"}) : "—";
+    return `<tr>
+      <td style="font-family:monospace;font-size:0.78rem;color:var(--muted2);">${r.user_id?.slice(-10)||"—"}</td>
+      <td style="font-size:0.875rem;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${r.test_title||r.test_id||"—"}</td>
+      <td><span class="badge badge-blue" style="font-size:0.68rem;">${r.test_type||"—"}</span></td>
+      <td>${badge} <span style="font-size:0.75rem;color:var(--muted);margin-left:4px;">${score}</span></td>
+      <td style="color:var(--accent);">${r.correct??"-"}</td>
+      <td style="color:var(--danger);">${r.wrong??"-"}</td>
+      <td style="font-size:0.8rem;color:var(--muted2);">${date}</td>
+    </tr>`;
+  }).join("");
+}
+
+function filterResults() {
+  const type   = $("filter-type").value;
+  const search = $("filter-search").value.toLowerCase();
+  renderResults(ALL_RESULTS.filter(r =>
+    (!type   || r.test_type === type) &&
+    (!search || (r.user_id||"").toLowerCase().includes(search) || (r.test_title||"").toLowerCase().includes(search))
+  ));
+}
+
+function exportCSV() {
+  const rows = [["Student ID","Test","Type","Score","Percentage","Correct","Wrong","Skipped","Submitted At"]];
+  ALL_RESULTS.filter(r=>r.status==="submitted").forEach(r => {
+    rows.push([r.user_id||"",r.test_title||"",r.test_type||"",r.score||"",r.percentage||"",r.correct||"",r.wrong||"",r.skipped||"",r.submitted_at||""]);
+  });
+  const csv  = rows.map(r => r.map(c => `"${c}"`).join(",")).join("\n");
+  const blob = new Blob([csv], {type:"text/csv"});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement("a"); a.href=url; a.download="gate_lms_results.csv"; a.click();
+}
+</script>
+{% endblock %}

@@ -1,0 +1,91 @@
+{% extends "base_app.html" %}
+{% block title %}Notifications — GateForge{% endblock %}
+{% block sidebar %}
+<span class="sidebar-label">Overview</span>
+<a href="/admin"               class="sidebar-item" data-href="/admin"><span class="sidebar-icon">📊</span>Dashboard</a>
+<a href="/admin/students"      class="sidebar-item" data-href="/admin/students"><span class="sidebar-icon">👥</span>Students</a>
+<a href="/admin/results"       class="sidebar-item" data-href="/admin/results"><span class="sidebar-icon">📝</span>Test Results</a>
+<span class="sidebar-label">Management</span>
+<a href="/admin/sme"           class="sidebar-item" data-href="/admin/sme"><span class="sidebar-icon">🧑‍🏫</span>SME Accounts</a>
+<a href="/admin/subscriptions" class="sidebar-item" data-href="/admin/subscriptions"><span class="sidebar-icon">💳</span>Subscriptions</a>
+<a href="/admin/revenue"       class="sidebar-item" data-href="/admin/revenue"><span class="sidebar-icon">💰</span>Revenue</a>
+<span class="sidebar-label">Tools</span>
+<a href="/admin/notifications" class="sidebar-item" data-href="/admin/notifications"><span class="sidebar-icon">🔔</span>Notifications</a>
+<a href="/admin/live-classes"  class="sidebar-item" data-href="/admin/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<a href="/admin/analytics"     class="sidebar-item" data-href="/admin/analytics"><span class="sidebar-icon">📈</span>Analytics</a>
+<a href="/admin/exam-date"     class="sidebar-item" data-href="/admin/exam-date"><span class="sidebar-icon">📅</span>Exam Date</a>
+<a href="/admin/emails"        class="sidebar-item" data-href="/admin/emails"><span class="sidebar-icon">📧</span>Email Reminders</a>
+<span class="sidebar-label">Account</span>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+{% block content %}
+<div class="page-header"><h2>🔔 Send Notifications</h2><p>Broadcast messages to all students or a specific student.</p></div>
+<div style="display:grid;grid-template-columns:1fr 380px;gap:24px;">
+  <div class="card">
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:20px;">Compose Notification</h3>
+    <div class="form-group"><label>Send To</label>
+      <select id="notif-target" class="form-control">
+        <option value="all">All Students</option>
+      </select>
+    </div>
+    <div class="form-group"><label>Title</label>
+      <input type="text" id="notif-title" class="form-control" placeholder="e.g. New Mock Test Available!"></div>
+    <div class="form-group"><label>Message</label>
+      <textarea id="notif-body" class="form-control" rows="4" placeholder="Details of the notification…"></textarea></div>
+    <div class="form-group"><label>Type</label>
+      <select id="notif-type" class="form-control">
+        <option value="info">Info</option>
+        <option value="success">Success</option>
+        <option value="warning">Warning</option>
+      </select>
+    </div>
+    <div id="notif-ok" style="display:none;" class="mb-3 p-3" style="background:rgba(0,229,160,0.1);border-radius:var(--r-sm);color:var(--accent);font-size:0.875rem;"></div>
+    <button class="btn-accent btn-full" id="notif-btn" onclick="sendNotif()">Send Notification</button>
+  </div>
+  <div>
+    <div class="card" style="background:rgba(0,229,160,0.04);border-color:rgba(0,229,160,0.2);">
+      <div style="font-family:var(--font-head);font-size:0.95rem;margin-bottom:12px;">Tips</div>
+      <div style="font-size:0.82rem;color:var(--muted2);line-height:1.8;">
+        • Select "All Students" to broadcast to everyone<br>
+        • Select a specific student to send a personal message<br>
+        • Students see notifications as a bell icon in their dashboard<br>
+        • Use "Warning" type for urgent notices like subscription expiry
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (!Auth.requireRole(["admin","central_admin"])) return;
+  try {
+    const students = await API.get("/payment/admin/subscriptions");
+    const sel = $("notif-target");
+    sel.innerHTML = `<option value="all">All Students</option>` +
+      students.map(s=>`<option value="${s.user_id}">${s.name} (${s.email})</option>`).join("");
+  } catch(e) {}
+});
+
+async function sendNotif() {
+  const btn   = $("notif-btn");
+  const title = $("notif-title").value.trim();
+  const body  = $("notif-body").value.trim();
+  if (!title) { toast("Title is required","error"); return; }
+  setLoading(btn,true);
+  try {
+    const res = await API.post("/features/notifications/send",{
+      target: $("notif-target").value,
+      title, body, type: $("notif-type").value,
+    });
+    const ok = $("notif-ok");
+    ok.textContent = `✓ ${res.message}`;
+    ok.style.display = "block";
+    $("notif-title").value=""; $("notif-body").value="";
+    setTimeout(()=>{ok.style.display="none";},4000);
+  } catch(e) { toast(e.message,"error"); }
+  setLoading(btn,false);
+}
+</script>
+{% endblock %}

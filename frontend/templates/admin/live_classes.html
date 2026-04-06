@@ -1,0 +1,112 @@
+{% extends "base_app.html" %}
+{% block title %}Live Classes — GateForge{% endblock %}
+{% block sidebar %}
+<span class="sidebar-label">Overview</span>
+<a href="/admin"               class="sidebar-item" data-href="/admin"><span class="sidebar-icon">📊</span>Dashboard</a>
+<a href="/admin/students"      class="sidebar-item" data-href="/admin/students"><span class="sidebar-icon">👥</span>Students</a>
+<a href="/admin/results"       class="sidebar-item" data-href="/admin/results"><span class="sidebar-icon">📝</span>Test Results</a>
+<span class="sidebar-label">Management</span>
+<a href="/admin/sme"           class="sidebar-item" data-href="/admin/sme"><span class="sidebar-icon">🧑‍🏫</span>SME Accounts</a>
+<a href="/admin/subscriptions" class="sidebar-item" data-href="/admin/subscriptions"><span class="sidebar-icon">💳</span>Subscriptions</a>
+<a href="/admin/revenue"       class="sidebar-item" data-href="/admin/revenue"><span class="sidebar-icon">💰</span>Revenue</a>
+<span class="sidebar-label">Tools</span>
+<a href="/admin/notifications" class="sidebar-item" data-href="/admin/notifications"><span class="sidebar-icon">🔔</span>Notifications</a>
+<a href="/admin/live-classes"  class="sidebar-item" data-href="/admin/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<a href="/admin/analytics"     class="sidebar-item" data-href="/admin/analytics"><span class="sidebar-icon">📈</span>Analytics</a>
+<a href="/admin/exam-date"     class="sidebar-item" data-href="/admin/exam-date"><span class="sidebar-icon">📅</span>Exam Date</a>
+<a href="/admin/emails"        class="sidebar-item" data-href="/admin/emails"><span class="sidebar-icon">📧</span>Email Reminders</a>
+<span class="sidebar-label">Account</span>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+{% block content %}
+<div class="page-header"><h2>🎥 Live Classes</h2><p>Schedule and manage live sessions for students.</p></div>
+<div style="display:grid;grid-template-columns:1fr 360px;gap:24px;align-items:start;">
+  <div class="card" style="padding:0;overflow:hidden;">
+    <div style="padding:16px 20px;border-bottom:1px solid var(--border);font-family:var(--font-head);font-weight:700;">Scheduled Classes</div>
+    <div id="classes-list" style="padding:12px 0;">
+      <div style="padding:12px 20px;color:var(--muted);font-size:0.875rem;">Loading…</div>
+    </div>
+  </div>
+  <div class="card" style="position:sticky;top:90px;">
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:20px;">Schedule New Class</h3>
+    <div class="form-group"><label>Title</label>
+      <input type="text" id="lc-title" class="form-control" placeholder="e.g. Network Theorems Live Session"></div>
+    <div class="form-group"><label>Description</label>
+      <textarea id="lc-desc" class="form-control" rows="2" placeholder="What will be covered…"></textarea></div>
+    <div class="form-group"><label>Meet Link (Zoom/Google Meet)</label>
+      <input type="url" id="lc-link" class="form-control" placeholder="https://meet.google.com/..."></div>
+    <div class="form-group"><label>Date & Time</label>
+      <input type="datetime-local" id="lc-date" class="form-control"></div>
+    <div class="form-group"><label>Duration (minutes)</label>
+      <input type="number" id="lc-dur" class="form-control" value="60" min="15"></div>
+    <button class="btn-accent btn-full" id="lc-btn" onclick="createClass()">Schedule Class</button>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (!Auth.requireRole(["admin","central_admin"])) return;
+  await loadClasses();
+});
+
+async function loadClasses() {
+  try {
+    const classes = await API.get("/features/live-classes");
+    const el = $("classes-list");
+    if (!classes.length) {
+      el.innerHTML = `<div style="padding:12px 20px;color:var(--muted);font-size:0.875rem;">No classes scheduled yet.</div>`; return;
+    }
+    const now = new Date();
+    el.innerHTML = classes.map(c => {
+      const dt      = new Date(c.scheduled_at);
+      const past    = dt < now;
+      const dateStr = dt.toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});
+      return `<div style="padding:16px 20px;border-bottom:1px solid var(--border);">
+        <div class="flex justify-between items-start" style="gap:12px;">
+          <div>
+            <div style="font-weight:600;font-size:0.9rem;">${c.title}</div>
+            <div style="font-size:0.78rem;color:var(--muted2);margin-top:4px;">📅 ${dateStr} · ${c.duration_minutes} min</div>
+            ${c.meet_link?`<a href="${c.meet_link}" target="_blank" style="font-size:0.78rem;color:var(--accent);">🔗 Join Link</a>`:''}
+          </div>
+          <div class="flex gap-2">
+            <span class="badge ${past?'badge-gray':'badge-green'}">${past?'Past':'Upcoming'}</span>
+            <button class="btn-danger btn-sm" onclick="deleteClass('${c.class_id}',this)">✕</button>
+          </div>
+        </div>
+      </div>`;
+    }).join("");
+  } catch(e) { toast(e.message,"error"); }
+}
+
+async function createClass() {
+  const btn = $("lc-btn");
+  const d = {
+    title: $("lc-title").value.trim(),
+    description: $("lc-desc").value.trim(),
+    meet_link: $("lc-link").value.trim(),
+    scheduled_at: $("lc-date").value,
+    duration_minutes: parseInt($("lc-dur").value)||60,
+  };
+  if (!d.title || !d.scheduled_at) { toast("Title and date are required","error"); return; }
+  setLoading(btn,true);
+  try {
+    await API.post("/features/live-classes", d);
+    toast("Class scheduled!","success");
+    ["lc-title","lc-desc","lc-link","lc-date"].forEach(id=>$(id).value="");
+    await loadClasses();
+  } catch(e) { toast(e.message,"error"); }
+  setLoading(btn,false);
+}
+
+async function deleteClass(id, btn) {
+  if (!confirm("Delete this class?")) return;
+  try {
+    await API.delete(`/features/live-classes/${id}`);
+    toast("Deleted","success");
+    await loadClasses();
+  } catch(e) { toast(e.message,"error"); }
+}
+</script>
+{% endblock %}

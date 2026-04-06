@@ -1,0 +1,150 @@
+{% extends "base_app.html" %}
+{% block title %}Courses — GATE LMS{% endblock %}
+
+{% block sidebar %}
+<span class="sidebar-label">Learning</span>
+<a href="/dashboard"    class="sidebar-item" data-href="/dashboard"><span class="sidebar-icon">🏠</span>Dashboard</a>
+<a href="/courses"      class="sidebar-item" data-href="/courses"><span class="sidebar-icon">📚</span>My Courses</a>
+<a href="/my-tests"     class="sidebar-item" data-href="/my-tests"><span class="sidebar-icon">📝</span>My Tests</a>
+<a href="/leaderboard"  class="sidebar-item" data-href="/leaderboard"><span class="sidebar-icon">🏆</span>Leaderboard</a>
+<a href="/forum"        class="sidebar-item" data-href="/forum"><span class="sidebar-icon">💬</span>Forum</a>
+<a href="/live-classes" class="sidebar-item" data-href="/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<span class="sidebar-label">Tools</span>
+<a href="/bookmarks"    class="sidebar-item" data-href="/bookmarks"><span class="sidebar-icon">🔖</span>Bookmarks</a>
+<a href="/notes"        class="sidebar-item" data-href="/notes"><span class="sidebar-icon">📓</span>My Notes</a>
+<a href="/certificates" class="sidebar-item" data-href="/certificates"><span class="sidebar-icon">🎓</span>Certificates</a>
+<span class="sidebar-label">Account</span>
+<a href="/profile"      class="sidebar-item" data-href="/profile"><span class="sidebar-icon">👤</span>Profile</a>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Courses</h2>
+  <p>Explore subjects, chapters, and topics.</p>
+</div>
+
+<!-- Breadcrumb -->
+<div id="breadcrumb" style="font-size:0.85rem;color:var(--muted);margin-bottom:20px;display:flex;gap:8px;flex-wrap:wrap;"></div>
+
+<!-- Content view -->
+<div id="content-view"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const params     = new URLSearchParams(location.search);
+const ICONS = ["⚡","∑","💻","🔬","📡","🏗️","🧲","🌡️"];
+const BG    = [
+  "linear-gradient(135deg,rgba(0,229,160,.15),rgba(0,180,216,.1))",
+  "linear-gradient(135deg,rgba(124,58,237,.15),rgba(219,39,119,.08))",
+  "linear-gradient(135deg,rgba(245,158,11,.12),rgba(239,68,68,.06))",
+  "linear-gradient(135deg,rgba(56,189,248,.12),rgba(0,229,160,.06))",
+];
+
+let state = { view:"subjects", subject_id:null, chapter_id:null, sub_id:null, subject_name:"", chapter_name:"", sub_name:"" };
+
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (params.get("subject")) { state.subject_id = params.get("subject"); state.view = "chapters"; }
+  render();
+});
+
+async function render() {
+  const cv = $("content-view");
+  const bc = $("breadcrumb");
+  cv.innerHTML = `<div style="color:var(--muted);">Loading…</div>`;
+
+  // Breadcrumb
+  let bParts = [`<a href="/courses" onclick="goTo('subjects')" style="color:var(--accent);cursor:pointer;">All Subjects</a>`];
+  if (state.subject_id) bParts.push(`<span>/</span><span>${state.subject_name||"Subject"}</span>`);
+  if (state.chapter_id) bParts.push(`<span>/</span><span>${state.chapter_name||"Chapter"}</span>`);
+  if (state.sub_id)     bParts.push(`<span>/</span><span>${state.sub_name||"Subchapter"}</span>`);
+  bc.innerHTML = bParts.join("");
+
+  try {
+    if (state.view === "subjects") {
+      let items = [];
+      try {
+        items = await API.subjects();
+      } catch(err) {
+        if (err.status === 403) {
+          cv.innerHTML = `
+            <div class="card" style="text-align:center;padding:48px;max-width:520px;">
+              <div style="font-size:3rem;margin-bottom:16px;">🔒</div>
+              <h3 style="font-family:var(--font-head);margin-bottom:8px;">Access Required</h3>
+              <p style="color:var(--muted2);margin-bottom:24px;">${err.message || "Your trial has expired or you have no active subscription."}</p>
+              <a href="/profile" class="btn-accent">Upgrade Plan →</a>
+            </div>`;
+          return;
+        }
+        throw err;
+      }
+      cv.innerHTML = items.length
+        ? `<div class="grid-auto">${items.map((s,i) => `
+            <div class="course-card card-hover" onclick="goTo('chapters','${s.subject_id}','${s.name}')">
+              <div class="course-thumb" style="background:${BG[i%BG.length]};">${ICONS[i%ICONS.length]}</div>
+              <div class="course-body">
+                <div class="course-subject text-accent">${s.name}</div>
+                <div class="course-title">${s.name}</div>
+                <div class="course-meta">Explore chapters →</div>
+              </div>
+            </div>`).join("")}</div>`
+        : `<div style="color:var(--muted);">No subjects available yet.</div>`;
+
+    } else if (state.view === "chapters") {
+      const items = await API.chapters(state.subject_id);
+      cv.innerHTML = items.length
+        ? `<div class="grid-auto">${items.map(c => `
+            <div class="course-card card-hover" onclick="goTo('subchapters','${state.subject_id}','${state.subject_name}','${c.chapter_id}','${c.title}')">
+              <div class="course-body" style="padding:28px;">
+                <div class="course-subject text-accent">Chapter ${c.order_index+1}</div>
+                <div class="course-title">${c.title}</div>
+                <div class="course-meta">Explore subchapters →</div>
+              </div>
+            </div>`).join("")}</div>`
+        : `<div style="color:var(--muted);">No chapters yet.</div>`;
+
+    } else if (state.view === "subchapters") {
+      const items = await API.subchapters(state.subject_id, state.chapter_id);
+      cv.innerHTML = items.length
+        ? items.map(s => `
+            <div class="test-item" style="margin-bottom:10px;" onclick="goTo('topics','${state.subject_id}','${state.subject_name}','${state.chapter_id}','${state.chapter_name}','${s.sub_id}','${s.title}')">
+              <div class="test-item-icon" style="background:rgba(124,58,237,0.1);">📖</div>
+              <div class="test-item-info">
+                <div class="test-item-title">${s.title}</div>
+                <div class="test-item-meta">Click to explore topics</div>
+              </div>
+              <span style="color:var(--muted);">→</span>
+            </div>`).join("")
+        : `<div style="color:var(--muted);">No subchapters yet.</div>`;
+
+    } else if (state.view === "topics") {
+      const items = await API.topics(state.subject_id, state.chapter_id, state.sub_id);
+      cv.innerHTML = items.length
+        ? items.map(t => `
+            <div class="test-item" style="margin-bottom:10px;" onclick="window.location.href='/topic/${t.topic_id}?sid=${state.subject_id}&cid=${state.chapter_id}&sub=${state.sub_id}'">
+              <div class="test-item-icon" style="background:rgba(0,229,160,0.08);">📄</div>
+              <div class="test-item-info">
+                <div class="test-item-title">${t.title}</div>
+                <div class="test-item-meta">${t.published ? "Published" : "Draft"}</div>
+              </div>
+              <span style="color:var(--muted);">→</span>
+            </div>`).join("")
+        : `<div style="color:var(--muted);">No topics yet.</div>`;
+    }
+  } catch(e) { cv.innerHTML = `<div class="text-danger">${e.message}</div>`; }
+}
+
+function goTo(view, sid, sname, cid, cname, sub, subname) {
+  state.view = view;
+  if (sid)     { state.subject_id   = sid;   state.subject_name = sname||""; }
+  if (cid)     { state.chapter_id   = cid;   state.chapter_name = cname||""; }
+  if (sub)     { state.sub_id       = sub;   state.sub_name     = subname||""; }
+  if (view === "subjects") { state.subject_id=null; state.chapter_id=null; state.sub_id=null; }
+  if (view === "chapters") { state.chapter_id=null; state.sub_id=null; }
+  if (view === "subchapters") { state.sub_id=null; }
+  render();
+}
+</script>
+{% endblock %}

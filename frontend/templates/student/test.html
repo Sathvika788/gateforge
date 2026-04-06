@@ -1,0 +1,223 @@
+{% extends "base_app.html" %}
+{% block title %}Test — GATE LMS{% endblock %}
+{% block sidebar %}{% endblock %}
+
+{% block content %}
+<div id="loading" style="text-align:center;padding:80px 0;color:var(--muted);">Loading test…</div>
+
+<div id="test-ui" class="hidden">
+  <!-- Fixed header -->
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:28px;flex-wrap:wrap;gap:12px;">
+    <div>
+      <h3 id="test-title" style="font-family:var(--font-head);font-size:1.3rem;font-weight:800;"></h3>
+      <div id="test-meta" style="font-size:0.8rem;color:var(--muted);margin-top:3px;"></div>
+    </div>
+    <div class="timer-box" id="timer">⏱ 00:00</div>
+  </div>
+
+  <div class="test-layout">
+    <!-- Question panel -->
+    <div class="test-panel">
+      <div class="marks-row">
+        <span class="badge badge-green" id="mark-pos"></span>
+        <span class="badge badge-red"   id="mark-neg"></span>
+        <span class="badge badge-gray"  id="mark-skip">0 skipped</span>
+      </div>
+      <div class="q-counter" id="q-counter">Question 1 of —</div>
+      <div class="q-text"    id="q-text"></div>
+      <div id="options"></div>
+      <div class="flex gap-3 mt-8" style="flex-wrap:wrap;">
+        <button class="btn-ghost btn-sm" onclick="navigate(-1)">← Prev</button>
+        <button class="btn-ghost btn-sm" onclick="flagQuestion()">⚑ Flag</button>
+        <button class="btn-ghost btn-sm" style="margin-left:auto;" onclick="navigate(1)">Next →</button>
+        <button class="btn-accent" id="submitBtn" onclick="confirmSubmit()">Submit Test</button>
+      </div>
+    </div>
+
+    <!-- Nav panel -->
+    <div class="test-nav-panel">
+      <div style="font-size:0.8rem;font-weight:600;color:var(--muted2);margin-bottom:14px;">Navigator</div>
+      <div class="q-grid" id="q-grid"></div>
+      <div style="display:flex;flex-direction:column;gap:7px;font-size:0.75rem;color:var(--muted);margin-bottom:20px;">
+        <div class="flex gap-2 items-center"><div style="width:14px;height:14px;border-radius:4px;background:rgba(0,229,160,0.15);border:1px solid rgba(0,229,160,0.4);"></div>Answered</div>
+        <div class="flex gap-2 items-center"><div style="width:14px;height:14px;border-radius:4px;background:var(--accent);"></div>Current</div>
+        <div class="flex gap-2 items-center"><div style="width:14px;height:14px;border-radius:4px;background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.3);"></div>Flagged</div>
+        <div class="flex gap-2 items-center"><div style="width:14px;height:14px;border-radius:4px;background:var(--surface2);border:1px solid var(--border);"></div>Not visited</div>
+      </div>
+      <div class="card card-sm" style="font-size:0.8rem;">
+        <div style="font-weight:600;margin-bottom:10px;color:var(--muted2);">Live score</div>
+        <div class="flex justify-between mb-4"><span style="color:var(--muted);">Answered</span><span id="live-answered" class="text-accent">0</span></div>
+        <div class="flex justify-between mb-4"><span style="color:var(--muted);">Est. score</span><span id="live-score">+0</span></div>
+        <div class="flex justify-between"><span style="color:var(--muted);">Max marks</span><span id="live-max" style="color:var(--muted);">—</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm submit modal -->
+<div id="modal-overlay" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:2000;display:flex;align-items:center;justify-content:center;">
+  <div class="card" style="max-width:420px;width:90%;text-align:center;padding:40px;">
+    <div style="font-size:2.5rem;margin-bottom:16px;">📝</div>
+    <h3 style="margin-bottom:8px;">Submit Test?</h3>
+    <p style="margin-bottom:28px;">You have <span id="modal-unanswered" class="text-accent"></span> unanswered questions. This cannot be undone.</p>
+    <div class="flex gap-3 justify-between">
+      <button class="btn-ghost btn-sm" onclick="$('modal-overlay').classList.add('hidden')">Continue Test</button>
+      <button class="btn-accent btn-sm" onclick="doSubmit()">Submit Now</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let TEST_ID, ATTEMPT_ID, questions = [], currentIdx = 0;
+let answers  = {};   // { q_id: { selected_indices: [] } }
+let flagged  = new Set();
+
+const params = new URLSearchParams(location.search);
+TEST_ID = "{{ test_id }}" || params.get("test");
+
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (!TEST_ID) { $("loading").textContent = "No test specified."; return; }
+
+  try {
+    const [testMeta, qs] = await Promise.all([
+      API.getTest(TEST_ID),
+      API.getQuestions(TEST_ID)
+    ]);
+    questions = qs;
+
+    $("test-title").textContent = testMeta.title;
+    $("test-meta").textContent  = `${questions.length} questions · ${testMeta.duration_minutes} min`;
+
+    // Start attempt
+    const attempt = await API.startAttempt(TEST_ID);
+    ATTEMPT_ID    = attempt.attempt_id;
+
+    hide($("loading")); show($("test-ui"));
+    renderNav();
+    renderQuestion(0);
+    startTimer(testMeta.duration_minutes * 60,
+      left => {
+        $("timer").textContent = `⏱ ${fmtTime(left)}`;
+        $("timer").classList.toggle("danger", left < 300);
+      },
+      () => doSubmit()
+    );
+  } catch(e) {
+    $("loading").innerHTML = `
+      <div style="text-align:center;padding:60px 20px;">
+        <div style="font-size:3rem;margin-bottom:16px;">🔒</div>
+        <div style="font-family:var(--font-head);font-size:1.3rem;font-weight:700;margin-bottom:8px;">
+          ${e.message || "Cannot load test"}
+        </div>
+        <p style="color:var(--muted2);margin-bottom:24px;">
+          ${e.status === 403
+            ? "This test has not been published yet. Ask your instructor to publish it."
+            : "There was a problem loading this test."}
+        </p>
+        <a href="/courses" class="btn-ghost">← Back to Courses</a>
+      </div>`;
+  }
+});
+
+function renderQuestion(idx) {
+  currentIdx = idx;
+  const q    = questions[idx];
+  if (!q) return;
+
+  $("q-counter").textContent = `Question ${idx+1} of ${questions.length}`;
+  $("q-text").textContent    = q.question_text;
+  $("mark-pos").textContent  = `+${q.positive_marks} correct`;
+  $("mark-neg").textContent  = `−${q.negative_marks} wrong`;
+
+  const sel = (answers[q.q_id] || {}).selected_indices || [];
+  const opts = $("options");
+  opts.innerHTML = q.options.map((o,i) => `
+    <div class="option ${sel.includes(i) ? "selected" : ""}" onclick="selectOption(${idx}, ${i})">
+      <div class="option-label">${String.fromCharCode(65+i)}</div>
+      <div class="option-text">${o.text}</div>
+    </div>`).join("");
+
+  renderNav();
+  updateLive();
+}
+
+function selectOption(qIdx, optIdx) {
+  const q   = questions[qIdx];
+  const cur = answers[q.q_id]?.selected_indices || [];
+
+  let next;
+  if (q.q_type === "single") {
+    next = cur.includes(optIdx) ? [] : [optIdx];
+  } else {
+    next = cur.includes(optIdx) ? cur.filter(i=>i!==optIdx) : [...cur, optIdx];
+  }
+  answers[q.q_id] = { q_id: q.q_id, selected_indices: next };
+  renderQuestion(qIdx);
+}
+
+function navigate(dir) {
+  const next = currentIdx + dir;
+  if (next >= 0 && next < questions.length) renderQuestion(next);
+}
+
+function flagQuestion() {
+  const q = questions[currentIdx];
+  if (flagged.has(q.q_id)) flagged.delete(q.q_id); else flagged.add(q.q_id);
+  renderNav();
+}
+
+function renderNav() {
+  $("q-grid").innerHTML = questions.map((q,i) => {
+    const answered = (answers[q.q_id]?.selected_indices||[]).length > 0;
+    const isCur    = i === currentIdx;
+    const isFlag   = flagged.has(q.q_id);
+    const cls      = isCur ? "current" : isFlag ? "flagged" : answered ? "answered" : "";
+    return `<div class="q-dot ${cls}" onclick="renderQuestion(${i})">${i+1}</div>`;
+  }).join("");
+}
+
+function updateLive() {
+  const answered = Object.values(answers).filter(a => a.selected_indices.length > 0).length;
+  const skipped  = questions.length - answered;
+  $("live-answered").textContent = `${answered} / ${questions.length}`;
+  $("mark-skip").textContent     = `${skipped} skipped`;
+  let score = 0, maxM = 0;
+  questions.forEach(q => {
+    maxM += parseFloat(q.positive_marks || 0);
+    const sel = new Set(answers[q.q_id]?.selected_indices || []);
+    if (sel.size > 0) {
+      // We don't know correct answers client-side — show optimistic score
+      score += parseFloat(q.positive_marks || 0);
+    }
+  });
+  $("live-score").textContent = `+${score.toFixed(1)}`;
+  $("live-max").textContent   = maxM.toFixed(1);
+}
+
+function confirmSubmit() {
+  const unanswered = questions.length - Object.values(answers).filter(a => a.selected_indices.length > 0).length;
+  $("modal-unanswered").textContent = unanswered;
+  $("modal-overlay").classList.remove("hidden");
+}
+
+async function doSubmit() {
+  $("modal-overlay").classList.add("hidden");
+  stopTimer();
+  setLoading($("submitBtn"), true);
+  const ans = questions.map(q => ({
+    q_id: q.q_id,
+    selected_indices: answers[q.q_id]?.selected_indices || []
+  }));
+  try {
+    await API.submitAttempt(TEST_ID, ATTEMPT_ID, ans);
+    window.location.href = `/results/${ATTEMPT_ID}?test=${TEST_ID}`;
+  } catch(e) {
+    toast("Submit failed: " + e.message, "error");
+    setLoading($("submitBtn"), false);
+  }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,243 @@
+{% extends "base_app.html" %}
+{% block title %}Dashboard — GateForge{% endblock %}
+
+{% block sidebar %}
+<span class="sidebar-label">Learning</span>
+<a href="/dashboard"    class="sidebar-item" data-href="/dashboard"><span class="sidebar-icon">🏠</span>Dashboard</a>
+<a href="/courses"      class="sidebar-item" data-href="/courses"><span class="sidebar-icon">📚</span>My Courses</a>
+<a href="/my-tests"     class="sidebar-item" data-href="/my-tests"><span class="sidebar-icon">📝</span>My Tests</a>
+<a href="/analytics"    class="sidebar-item" data-href="/analytics"><span class="sidebar-icon">📊</span>My Analytics</a>
+<a href="/leaderboard"  class="sidebar-item" data-href="/leaderboard"><span class="sidebar-icon">🏆</span>Leaderboard</a>
+<a href="/forum"        class="sidebar-item" data-href="/forum"><span class="sidebar-icon">💬</span>Forum</a>
+<a href="/live-classes" class="sidebar-item" data-href="/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<span class="sidebar-label">Tools</span>
+<a href="/bookmarks"    class="sidebar-item" data-href="/bookmarks"><span class="sidebar-icon">🔖</span>Bookmarks</a>
+<a href="/notes"        class="sidebar-item" data-href="/notes"><span class="sidebar-icon">📓</span>My Notes</a>
+<a href="/certificates" class="sidebar-item" data-href="/certificates"><span class="sidebar-icon">🎓</span>Certificates</a>
+<span class="sidebar-label">Account</span>
+<a href="/profile"      class="sidebar-item" data-href="/profile"><span class="sidebar-icon">👤</span>Profile</a>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2 id="greeting">Good morning 👋</h2>
+  <p>Here's your learning summary for today.</p>
+</div>
+
+<!-- Exam Countdown Banner -->
+<div id="exam-countdown" style="display:none;margin-bottom:24px;background:linear-gradient(135deg,rgba(245,158,11,0.12),rgba(239,68,68,0.06));border:1px solid rgba(245,158,11,0.25);border-radius:16px;padding:20px 28px;">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;">
+    <div>
+      <div style="font-size:0.7rem;letter-spacing:3px;text-transform:uppercase;color:#d97706;font-weight:600;margin-bottom:4px;">⏳ Exam Countdown</div>
+      <div id="exam-name-label" style="font-family:var(--font-head);font-size:1.1rem;font-weight:800;color:var(--text);">GATE 2027</div>
+      <div id="exam-date-label" style="font-size:0.8rem;color:var(--muted);margin-top:2px;"></div>
+    </div>
+    <div style="display:flex;gap:12px;align-items:center;">
+      <div style="text-align:center;background:rgba(0,0,0,0.2);padding:10px 16px;border-radius:10px;min-width:64px;">
+        <div id="cd-days" style="font-family:var(--font-head);font-size:2rem;font-weight:800;color:#f59e0b;line-height:1;">—</div>
+        <div style="font-size:0.6rem;letter-spacing:2px;color:#d97706;text-transform:uppercase;">Days</div>
+      </div>
+      <div style="text-align:center;background:rgba(0,0,0,0.2);padding:10px 16px;border-radius:10px;min-width:64px;">
+        <div id="cd-hrs" style="font-family:var(--font-head);font-size:2rem;font-weight:800;color:var(--text);line-height:1;">—</div>
+        <div style="font-size:0.6rem;letter-spacing:2px;color:var(--muted);text-transform:uppercase;">Hrs</div>
+      </div>
+      <div style="text-align:center;background:rgba(0,0,0,0.2);padding:10px 16px;border-radius:10px;min-width:64px;">
+        <div id="cd-min" style="font-family:var(--font-head);font-size:2rem;font-weight:800;color:var(--text);line-height:1;">—</div>
+        <div style="font-size:0.6rem;letter-spacing:2px;color:var(--muted);text-transform:uppercase;">Min</div>
+      </div>
+      <div style="text-align:center;background:rgba(0,0,0,0.2);padding:10px 16px;border-radius:10px;min-width:64px;">
+        <div id="cd-sec" style="font-family:var(--font-head);font-size:2rem;font-weight:800;color:var(--text);line-height:1;">—</div>
+        <div style="font-size:0.6rem;letter-spacing:2px;color:var(--muted);text-transform:uppercase;">Sec</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Metrics -->
+<div class="grid-4 mb-6">
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(0,229,160,0.1);">📈</div>
+    <div class="metric-label">Topics Completed</div>
+    <div class="metric-value" id="m-progress">—</div>
+    <div class="metric-sub">overall progress</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(124,58,237,0.1);">🧠</div>
+    <div class="metric-label">Tests Taken</div>
+    <div class="metric-value" id="m-tests">—</div>
+    <div class="metric-sub" id="m-avg">avg score</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(245,158,11,0.1);">🔥</div>
+    <div class="metric-label">Study Streak</div>
+    <div class="metric-value" id="m-streak">—</div>
+    <div class="metric-sub" id="m-streak-sub">days</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(56,189,248,0.1);">💳</div>
+    <div class="metric-label">Subscription</div>
+    <div class="metric-value" id="m-plan" style="font-size:1.1rem;text-transform:uppercase;">—</div>
+    <div class="metric-sub" id="m-expiry">—</div>
+  </div>
+</div>
+
+<!-- Quick links -->
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:28px;">
+  <a href="/analytics"   class="btn-ghost btn-sm">📊 My Analytics</a>
+  <a href="/leaderboard" class="btn-ghost btn-sm">🏆 Leaderboard</a>
+  <a href="/forum"       class="btn-ghost btn-sm">💬 Ask a Doubt</a>
+  <a href="/bookmarks"   class="btn-ghost btn-sm">🔖 Bookmarks</a>
+  <a href="/live-classes" class="btn-ghost btn-sm">🎥 Live Classes</a>
+</div>
+
+<!-- Subjects -->
+<div class="flex justify-between items-center mb-4">
+  <h3 style="font-family:var(--font-head);">Available Subjects</h3>
+  <a href="/courses" style="font-size:0.875rem;color:var(--accent);">View all →</a>
+</div>
+<div class="grid-auto mb-8" id="subjects-grid">
+  <div style="color:var(--muted);font-size:0.875rem;">Loading subjects…</div>
+</div>
+
+<!-- Recent tests -->
+<div class="flex justify-between items-center mb-4">
+  <h3 style="font-family:var(--font-head);">Recent Tests</h3>
+  <a href="/my-tests" style="font-size:0.875rem;color:var(--accent);">View all →</a>
+</div>
+<div id="attempts-list">
+  <div style="color:var(--muted);font-size:0.875rem;">Loading…</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ICONS  = ["⚡","∑","💻","🔬","📡","🏗️","🧲","🌡️"];
+const COLORS = [
+  "linear-gradient(135deg,rgba(0,229,160,.15),rgba(0,180,216,.1))",
+  "linear-gradient(135deg,rgba(124,58,237,.15),rgba(219,39,119,.08))",
+  "linear-gradient(135deg,rgba(245,158,11,.12),rgba(239,68,68,.06))",
+  "linear-gradient(135deg,rgba(56,189,248,.12),rgba(0,229,160,.06))",
+];
+
+let countdownInterval = null;
+let examTarget = null;
+
+function updateCountdown() {
+  if (!examTarget) return;
+  const diff = examTarget - new Date();
+  if (diff <= 0) { clearInterval(countdownInterval); return; }
+  document.getElementById("cd-days").textContent = Math.floor(diff / 86400000);
+  document.getElementById("cd-hrs").textContent  = Math.floor((diff % 86400000) / 3600000).toString().padStart(2,"0");
+  document.getElementById("cd-min").textContent  = Math.floor((diff % 3600000) / 60000).toString().padStart(2,"0");
+  document.getElementById("cd-sec").textContent  = Math.floor((diff % 60000) / 1000).toString().padStart(2,"0");
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+
+  let user;
+  try {
+    user = await API.me();
+    localStorage.setItem("user", JSON.stringify(user));
+  } catch(e) { user = Auth.getUser(); }
+
+  // Greeting
+  const hour  = new Date().getHours();
+  const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  document.getElementById("greeting").textContent = `${greet}, ${(user.name||"").split(" ")[0]} 👋`;
+
+  // Subscription
+  const plan = user.subscription_plan || "none";
+  const end  = user.subscription_end;
+  document.getElementById("m-plan").textContent = plan;
+  if (end) {
+    const daysLeft = Math.ceil((new Date(end) - new Date()) / 86400000);
+    document.getElementById("m-expiry").textContent =
+      daysLeft > 0 ? `${daysLeft} days left` : "Expired";
+    document.getElementById("m-expiry").style.color =
+      daysLeft > 0 ? (daysLeft < 30 ? "var(--accent3)" : "var(--accent)") : "var(--danger)";
+  } else {
+    document.getElementById("m-expiry").textContent = "No active plan";
+    document.getElementById("m-expiry").style.color = "var(--danger)";
+  }
+
+  // Streak
+  try {
+    await API.post("/features/streak/ping", {});
+    const streak = await API.get("/features/streak");
+    document.getElementById("m-streak").textContent     = streak.current_streak || 0;
+    document.getElementById("m-streak-sub").textContent = streak.current_streak > 1 ? "🔥 on fire!" : "start your streak";
+  } catch(e) {}
+
+  // Progress
+  try {
+    const prog = await API.get("/features/progress/stats");
+    document.getElementById("m-progress").textContent = prog.total_completed || 0;
+  } catch(e) {}
+
+  // Exam countdown — live ticking
+  try {
+    const exam = await API.get("/features/exam-date");
+    if (exam && exam.exam_date && exam.days_left > 0) {
+      examTarget = new Date(exam.exam_date);
+      document.getElementById("exam-countdown").style.display   = "block";
+      document.getElementById("exam-name-label").textContent    = exam.exam_name || "GATE Exam";
+      document.getElementById("exam-date-label").textContent    =
+        examTarget.toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+      updateCountdown();
+      countdownInterval = setInterval(updateCountdown, 1000);
+    }
+  } catch(e) {}
+
+  // Tests + avg
+  try {
+    const attempts  = await API.myAttempts();
+    const submitted = attempts.filter(a => a.status === "submitted");
+    document.getElementById("m-tests").textContent = submitted.length;
+    if (submitted.length) {
+      const avg = submitted.reduce((s,a) => s + parseFloat(a.percentage||0), 0) / submitted.length;
+      document.getElementById("m-avg").textContent = `Avg: ${avg.toFixed(1)}%`;
+    }
+    const recent = submitted.sort((a,b) => (b.submitted_at||"") > (a.submitted_at||"") ? 1 : -1).slice(0,5);
+    const list   = document.getElementById("attempts-list");
+    if (!recent.length) {
+      list.innerHTML = `<div style="color:var(--muted);font-size:0.875rem;padding:20px 0;">
+        No tests taken yet. <a href="/courses" style="color:var(--accent);">Explore a subject →</a></div>`;
+    } else {
+      list.innerHTML = recent.map(a => {
+        const pct  = parseFloat(a.percentage||0);
+        const color = pct >= 70 ? "var(--accent)" : pct >= 40 ? "var(--accent3)" : "var(--danger)";
+        return `<div class="test-item" onclick="window.location.href='/results/${a.attempt_id}?test=${a.test_id}'" style="cursor:pointer;">
+          <div class="test-item-icon" style="background:rgba(0,229,160,0.08);">📝</div>
+          <div class="test-item-info">
+            <div class="test-item-title">${a.test_title || "Test"}</div>
+            <div class="test-item-meta">${a.submitted_at ? new Date(a.submitted_at).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}) : ""}</div>
+          </div>
+          <span style="font-weight:700;color:${color};font-size:1rem;">${pct.toFixed(1)}%</span>
+        </div>`;
+      }).join("");
+    }
+  } catch(e) {}
+
+  // Subjects
+  try {
+    const subjects = await API.subjects();
+    const grid     = document.getElementById("subjects-grid");
+    if (!subjects.length) {
+      grid.innerHTML = `<div style="color:var(--muted);font-size:0.875rem;">No subjects available yet.</div>`;
+    } else {
+      grid.innerHTML = subjects.map((s,i) => `
+        <div class="course-card card-hover" onclick="window.location.href='/courses?subject=${s.subject_id}'">
+          <div class="course-thumb" style="background:${COLORS[i%COLORS.length]};">${ICONS[i%ICONS.length]}</div>
+          <div class="course-body">
+            <div class="course-subject text-accent">${s.name}</div>
+            <div class="course-title">${s.name}</div>
+            <div class="course-meta">Explore chapters →</div>
+          </div>
+        </div>`).join("");
+    }
+  } catch(e) {}
+});
+</script>
+{% endblock %}

@@ -1,0 +1,178 @@
+{% extends "base_app.html" %}
+{% block title %}Revenue — GateForge{% endblock %}
+{% block head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+{% endblock %}
+{% block sidebar %}
+<span class="sidebar-label">Overview</span>
+<a href="/admin"               class="sidebar-item" data-href="/admin"><span class="sidebar-icon">📊</span>Dashboard</a>
+<a href="/admin/students"      class="sidebar-item" data-href="/admin/students"><span class="sidebar-icon">👥</span>Students</a>
+<a href="/admin/results"       class="sidebar-item" data-href="/admin/results"><span class="sidebar-icon">📝</span>Test Results</a>
+<span class="sidebar-label">Management</span>
+<a href="/admin/sme"           class="sidebar-item" data-href="/admin/sme"><span class="sidebar-icon">🧑‍🏫</span>SME Accounts</a>
+<a href="/admin/subscriptions" class="sidebar-item" data-href="/admin/subscriptions"><span class="sidebar-icon">💳</span>Subscriptions</a>
+<a href="/admin/revenue"       class="sidebar-item" data-href="/admin/revenue"><span class="sidebar-icon">💰</span>Revenue</a>
+<span class="sidebar-label">Tools</span>
+<a href="/admin/notifications" class="sidebar-item" data-href="/admin/notifications"><span class="sidebar-icon">🔔</span>Notifications</a>
+<a href="/admin/live-classes"  class="sidebar-item" data-href="/admin/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<a href="/admin/analytics"     class="sidebar-item" data-href="/admin/analytics"><span class="sidebar-icon">📈</span>Analytics</a>
+<a href="/admin/exam-date"     class="sidebar-item" data-href="/admin/exam-date"><span class="sidebar-icon">📅</span>Exam Date</a>
+<a href="/admin/emails"        class="sidebar-item" data-href="/admin/emails"><span class="sidebar-icon">📧</span>Email Reminders</a>
+<span class="sidebar-label">Account</span>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h2>💰 Revenue Dashboard</h2>
+  <p>Subscription revenue and plan breakdown</p>
+</div>
+
+<div class="grid-4 mb-8">
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(0,229,160,0.1);">💰</div>
+    <div class="metric-label">Total Revenue</div>
+    <div class="metric-value" id="m-revenue">—</div>
+    <div class="metric-sub">from active plans</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(124,58,237,0.1);">👥</div>
+    <div class="metric-label">Total Students</div>
+    <div class="metric-value" id="m-students">—</div>
+    <div class="metric-sub">registered</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(56,189,248,0.1);">✅</div>
+    <div class="metric-label">Active Subscriptions</div>
+    <div class="metric-value" id="m-active">—</div>
+    <div class="metric-sub">paying users</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(245,158,11,0.1);">📊</div>
+    <div class="metric-label">Conversion Rate</div>
+    <div class="metric-value" id="m-conv">—</div>
+    <div class="metric-sub">trial → paid</div>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:24px;">
+  <div class="card">
+    <h3 style="font-family:var(--font-head);font-size:1rem;margin-bottom:20px;">Monthly Revenue (₹)</h3>
+    <div style="height:220px;"><canvas id="revenue-chart"></canvas></div>
+  </div>
+  <div class="card">
+    <h3 style="font-family:var(--font-head);font-size:1rem;margin-bottom:20px;">Plan Breakdown</h3>
+    <div style="height:220px;"><canvas id="plan-chart"></canvas></div>
+    <div id="plan-legend" style="display:flex;gap:16px;margin-top:14px;justify-content:center;flex-wrap:wrap;"></div>
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="font-family:var(--font-head);font-size:1rem;margin-bottom:16px;">Revenue Breakdown</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Plan</th><th>Students</th><th>Price</th><th>Revenue</th><th>% of Total</th></tr></thead>
+      <tbody id="revenue-tbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (!Auth.requireRole(["admin","central_admin"])) return;
+  try {
+    const data = await API.get("/features/revenue/summary");
+    const rev  = data.estimated_revenue || 0;
+    const conv = data.total_students
+      ? Math.round((data.active_subscriptions / data.total_students) * 100) : 0;
+
+    document.getElementById("m-revenue").textContent  = "₹" + rev.toLocaleString("en-IN");
+    document.getElementById("m-students").textContent = data.total_students;
+    document.getElementById("m-active").textContent   = data.active_subscriptions;
+    document.getElementById("m-conv").textContent     = conv + "%";
+
+    // Monthly chart
+    const monthly = data.monthly_revenue || [];
+    if (monthly.length) {
+      new Chart(document.getElementById("revenue-chart").getContext("2d"), {
+        type: "bar",
+        data: {
+          labels: monthly.map(m => {
+            const d = new Date(m.month + "-01");
+            return d.toLocaleDateString("en-IN",{month:"short",year:"2-digit"});
+          }),
+          datasets: [{
+            label: "Revenue (₹)",
+            data:  monthly.map(m => m.revenue),
+            backgroundColor: "rgba(0,229,160,0.7)",
+            borderRadius: 6,
+          }]
+        },
+        options: {
+          responsive:true, maintainAspectRatio:false,
+          plugins:{legend:{display:false}},
+          scales:{
+            y:{ grid:{color:"rgba(255,255,255,0.05)"}, ticks:{color:"#6b7685",callback:v=>"₹"+v.toLocaleString("en-IN")} },
+            x:{ grid:{display:false}, ticks:{color:"#6b7685"} }
+          }
+        }
+      });
+    } else {
+      document.getElementById("revenue-chart").parentElement.innerHTML =
+        `<div style="height:220px;display:flex;align-items:center;justify-content:center;color:var(--muted);">No revenue data yet</div>`;
+    }
+
+    // Plan breakdown doughnut
+    const pb   = data.plan_breakdown || {};
+    const PRICES = {trial:0, "6month":1000, "1year":2000, none:0};
+    const plans  = [
+      {key:"1year",  label:"1 Year",   color:"#00e5a0"},
+      {key:"6month", label:"6 Month",  color:"#7c3aed"},
+      {key:"trial",  label:"Trial",    color:"#f59e0b"},
+      {key:"none",   label:"No Plan",  color:"#374151"},
+    ];
+    new Chart(document.getElementById("plan-chart").getContext("2d"), {
+      type:"doughnut",
+      data:{
+        labels: plans.map(p=>p.label),
+        datasets:[{
+          data: plans.map(p => pb[p.key]||0),
+          backgroundColor: plans.map(p=>p.color),
+          borderWidth:0, hoverOffset:6
+        }]
+      },
+      options:{responsive:true,maintainAspectRatio:false,cutout:"70%",plugins:{legend:{display:false}}}
+    });
+    document.getElementById("plan-legend").innerHTML = plans.map(p=>`
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span style="width:10px;height:10px;border-radius:50%;background:${p.color};flex-shrink:0;"></span>
+        <span style="font-size:0.78rem;color:var(--muted2);">${p.label}: <b style="color:var(--text);">${pb[p.key]||0}</b></span>
+      </div>`).join("");
+
+    // Table
+    const total = rev || 1;
+    document.getElementById("revenue-tbody").innerHTML = plans.map(p=>{
+      const count    = pb[p.key]||0;
+      const planRev  = count * (PRICES[p.key]||0);
+      const pct      = Math.round((planRev/total)*100);
+      return `<tr>
+        <td><span style="display:inline-flex;align-items:center;gap:8px;">
+          <span style="width:10px;height:10px;border-radius:50%;background:${p.color};"></span>${p.label}
+        </span></td>
+        <td>${count}</td>
+        <td style="color:var(--muted2);">₹${(PRICES[p.key]||0).toLocaleString("en-IN")}</td>
+        <td style="font-weight:600;color:var(--accent);">₹${planRev.toLocaleString("en-IN")}</td>
+        <td><div style="display:flex;align-items:center;gap:8px;">
+          <div style="flex:1;height:6px;background:var(--surface2);border-radius:3px;overflow:hidden;">
+            <div style="width:${pct}%;height:100%;background:${p.color};border-radius:3px;"></div>
+          </div>
+          <span style="font-size:0.78rem;color:var(--muted);min-width:30px;">${pct}%</span>
+        </div></td>
+      </tr>`;
+    }).join("");
+
+  } catch(e) { toast(e.message || "Failed to load revenue data","error"); }
+});
+</script>
+{% endblock %}

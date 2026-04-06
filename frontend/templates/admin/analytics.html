@@ -1,0 +1,72 @@
+{% extends "base_app.html" %}
+{% block title %}Analytics — GateForge{% endblock %}
+{% block sidebar %}
+<span class="sidebar-label">Overview</span>
+<a href="/admin"               class="sidebar-item" data-href="/admin"><span class="sidebar-icon">📊</span>Dashboard</a>
+<a href="/admin/students"      class="sidebar-item" data-href="/admin/students"><span class="sidebar-icon">👥</span>Students</a>
+<a href="/admin/results"       class="sidebar-item" data-href="/admin/results"><span class="sidebar-icon">📝</span>Test Results</a>
+<span class="sidebar-label">Management</span>
+<a href="/admin/sme"           class="sidebar-item" data-href="/admin/sme"><span class="sidebar-icon">🧑‍🏫</span>SME Accounts</a>
+<a href="/admin/subscriptions" class="sidebar-item" data-href="/admin/subscriptions"><span class="sidebar-icon">💳</span>Subscriptions</a>
+<a href="/admin/revenue"       class="sidebar-item" data-href="/admin/revenue"><span class="sidebar-icon">💰</span>Revenue</a>
+<span class="sidebar-label">Tools</span>
+<a href="/admin/notifications" class="sidebar-item" data-href="/admin/notifications"><span class="sidebar-icon">🔔</span>Notifications</a>
+<a href="/admin/live-classes"  class="sidebar-item" data-href="/admin/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<a href="/admin/analytics"     class="sidebar-item" data-href="/admin/analytics"><span class="sidebar-icon">📈</span>Analytics</a>
+<a href="/admin/exam-date"     class="sidebar-item" data-href="/admin/exam-date"><span class="sidebar-icon">📅</span>Exam Date</a>
+<a href="/admin/emails"        class="sidebar-item" data-href="/admin/emails"><span class="sidebar-icon">📧</span>Email Reminders</a>
+<span class="sidebar-label">Account</span>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+{% block content %}
+<div class="page-header"><h2>📈 Analytics</h2><p>Platform-wide performance overview</p></div>
+<div class="grid-4 mb-8" id="platform-stats">
+  <div class="metric-card"><div class="metric-label">Total Students</div><div class="metric-value" id="m-students">—</div></div>
+  <div class="metric-card"><div class="metric-label">Active Subscriptions</div><div class="metric-value" id="m-active">—</div></div>
+  <div class="metric-card"><div class="metric-label">Total Tests</div><div class="metric-value" id="m-tests">—</div></div>
+  <div class="metric-card"><div class="metric-label">Published Tests</div><div class="metric-value" id="m-published">—</div></div>
+</div>
+<div class="card">
+  <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:20px;">Student Performance</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Student</th><th>Email</th><th>Tests Taken</th><th>Avg Score</th><th>Best Score</th><th>Detail</th></tr></thead>
+      <tbody id="students-tbody"><tr><td colspan="6" style="color:var(--muted);">Loading...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (!Auth.requireRole(["admin","central_admin"])) return;
+  try {
+    const stats = await API.get("/features/analytics/platform");
+    $("m-students").textContent  = stats.total_students;
+    $("m-active").textContent    = stats.active_subscriptions;
+    $("m-tests").textContent     = stats.total_tests;
+    $("m-published").textContent = stats.published_tests;
+  } catch(e) {}
+  try {
+    const students = await API.get("/payment/admin/subscriptions");
+    const tbody    = $("students-tbody");
+    if (!students.length) { tbody.innerHTML=`<tr><td colspan="6" style="color:var(--muted);">No students yet.</td></tr>`; return; }
+    const rows = await Promise.all(students.map(async s => {
+      try {
+        const a = await API.get(`/features/analytics/student/${s.user_id}`);
+        return `<tr>
+          <td style="font-weight:500;">${s.name}</td>
+          <td style="color:var(--muted2);font-size:0.82rem;">${s.email}</td>
+          <td>${a.tests_taken||0}</td>
+          <td><span style="color:var(--accent);font-weight:600;">${a.avg_score||0}%</span></td>
+          <td style="color:var(--muted2);">${a.best_score||0}%</td>
+          <td><a href="/admin/students" class="btn-ghost btn-sm">View</a></td>
+        </tr>`;
+      } catch { return `<tr><td style="font-weight:500;">${s.name}</td><td colspan="5" style="color:var(--muted);font-size:0.82rem;">No attempts yet</td></tr>`; }
+    }));
+    tbody.innerHTML = rows.join("");
+  } catch(e) { toast(e.message,"error"); }
+});
+</script>
+{% endblock %}

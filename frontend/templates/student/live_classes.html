@@ -1,0 +1,69 @@
+{% extends "base_app.html" %}
+{% block title %}Live Classes — GateForge{% endblock %}
+{% block sidebar %}
+<span class="sidebar-label">Learning</span>
+<a href="/dashboard" class="sidebar-item" data-href="/dashboard"><span class="sidebar-icon">🏠</span>Dashboard</a>
+<a href="/courses" class="sidebar-item" data-href="/courses"><span class="sidebar-icon">📚</span>My Courses</a>
+<a href="/my-tests" class="sidebar-item" data-href="/my-tests"><span class="sidebar-icon">📝</span>My Tests</a>
+<a href="/leaderboard" class="sidebar-item" data-href="/leaderboard"><span class="sidebar-icon">🏆</span>Leaderboard</a>
+<a href="/forum" class="sidebar-item" data-href="/forum"><span class="sidebar-icon">💬</span>Forum</a>
+<a href="/live-classes" class="sidebar-item" data-href="/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<span class="sidebar-label">Tools</span>
+<a href="/bookmarks" class="sidebar-item" data-href="/bookmarks"><span class="sidebar-icon">🔖</span>Bookmarks</a>
+<a href="/notes" class="sidebar-item" data-href="/notes"><span class="sidebar-icon">📓</span>My Notes</a>
+<a href="/certificates" class="sidebar-item" data-href="/certificates"><span class="sidebar-icon">🎓</span>Certificates</a>
+<span class="sidebar-label">Account</span>
+<a href="/profile" class="sidebar-item" data-href="/profile"><span class="sidebar-icon">👤</span>Profile</a>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+{% block content %}
+<div class="page-header"><h2>🎥 Live Classes</h2><p>Scheduled live sessions by your instructors</p></div>
+<div id="classes-wrap"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  try {
+    const classes = await API.get("/features/live-classes");
+    const wrap    = document.getElementById("classes-wrap");
+    const now     = new Date();
+    if (!classes.length) {
+      wrap.innerHTML = `<div class="card" style="text-align:center;padding:48px;color:var(--muted);">
+        <div style="font-size:2.5rem;margin-bottom:12px;">🎥</div>
+        <div>No live classes scheduled yet. Check back soon!</div>
+      </div>`;
+      return;
+    }
+    const upcoming = classes.filter(c => new Date(c.scheduled_at) >= now);
+    const past     = classes.filter(c => new Date(c.scheduled_at) < now);
+    let html = "";
+    if (upcoming.length) {
+      html += `<div style="font-family:var(--font-head);font-size:1rem;font-weight:700;margin-bottom:12px;color:var(--accent);">Upcoming</div>`;
+      html += upcoming.map(c => classCard(c, true)).join("");
+    }
+    if (past.length) {
+      html += `<div style="font-family:var(--font-head);font-size:1rem;font-weight:700;margin:24px 0 12px;color:var(--muted2);">Past Classes</div>`;
+      html += past.map(c => classCard(c, false)).join("");
+    }
+    wrap.innerHTML = html;
+  } catch(e) { toast(e.message,"error"); }
+});
+function classCard(c, isUpcoming) {
+  const dt = new Date(c.scheduled_at);
+  return `<div class="card mb-4" style="${isUpcoming?'border-color:rgba(0,229,160,0.3);':'opacity:0.7;'}">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+      <div style="flex:1;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+          <span class="badge ${isUpcoming?'badge-green':'badge-gray'}">${isUpcoming?'Upcoming':'Past'}</span>
+        </div>
+        <div style="font-weight:600;font-size:1rem;margin-bottom:4px;">${c.title}</div>
+        ${c.description?`<div style="font-size:0.82rem;color:var(--muted2);margin-bottom:8px;">${c.description}</div>`:''}
+        <div style="font-size:0.78rem;color:var(--muted);">📅 ${dt.toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"})} at ${dt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})}</div>
+      </div>
+      ${isUpcoming && c.meet_link ? `<a href="${c.meet_link}" target="_blank" class="btn-accent btn-sm">Join Class →</a>` : ""}
+    </div>
+  </div>`;
+}
+</script>
+{% endblock %}

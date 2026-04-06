@@ -1,0 +1,57 @@
+{% extends "base_app.html" %}
+{% block title %}My Notes — GateForge{% endblock %}
+{% block sidebar %}
+<span class="sidebar-label">Learning</span>
+<a href="/dashboard"   class="sidebar-item" data-href="/dashboard"><span class="sidebar-icon">🏠</span>Dashboard</a>
+<a href="/courses"     class="sidebar-item" data-href="/courses"><span class="sidebar-icon">📚</span>My Courses</a>
+<a href="/my-tests"    class="sidebar-item" data-href="/my-tests"><span class="sidebar-icon">📝</span>My Tests</a>
+<a href="/leaderboard" class="sidebar-item" data-href="/leaderboard"><span class="sidebar-icon">🏆</span>Leaderboard</a>
+<a href="/forum"       class="sidebar-item" data-href="/forum"><span class="sidebar-icon">💬</span>Forum</a>
+<span class="sidebar-label">Account</span>
+<a href="/profile"     class="sidebar-item" data-href="/profile"><span class="sidebar-icon">👤</span>Profile</a>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+{% block content %}
+<div class="page-header"><h2>📓 My Notes</h2><p>Personal notes from your study sessions.</p></div>
+<div id="notes-list"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  try {
+    const notes = await API.get("/features/notes");
+    const el    = $("notes-list");
+    if (!notes.length) {
+      el.innerHTML = `<div class="card" style="text-align:center;padding:48px;color:var(--muted);">
+        <div style="font-size:2.5rem;margin-bottom:12px;">📓</div>
+        No notes yet. Open a topic and add notes while studying.</div>`; return;
+    }
+    el.innerHTML = notes.map(n => `
+      <div class="card mb-4">
+        <div class="flex justify-between items-start" style="margin-bottom:10px;">
+          <div style="font-weight:600;">${n.title || "Note"}</div>
+          <div class="flex gap-2">
+            <span style="font-size:0.75rem;color:var(--muted);">
+              Updated ${new Date(n.updated_at).toLocaleDateString("en-IN")}
+            </span>
+            <button class="btn-danger btn-sm" onclick="deleteNote('${n.topic_id}',this)">Delete</button>
+          </div>
+        </div>
+        <div style="font-size:0.875rem;color:var(--muted2);line-height:1.7;white-space:pre-wrap;">${n.content}</div>
+        <a href="/topic/${n.topic_id}" class="btn-ghost btn-sm mt-3" style="display:inline-block;">Open Topic →</a>
+      </div>`).join("");
+  } catch(e) { toast(e.message,"error"); }
+});
+
+async function deleteNote(tid, btn) {
+  if (!confirm("Delete this note?")) return;
+  setLoading(btn,true);
+  try {
+    await API.delete(`/features/notes/${tid}`);
+    btn.closest(".card").remove();
+    toast("Note deleted","success");
+  } catch(e) { toast(e.message,"error"); setLoading(btn,false); }
+}
+</script>
+{% endblock %}

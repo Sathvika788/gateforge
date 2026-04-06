@@ -1,0 +1,75 @@
+{% extends "base_app.html" %}
+{% block title %}Students — GATE LMS{% endblock %}
+
+{% block sidebar %}
+<span class="sidebar-label">Overview</span>
+<a href="/admin"               class="sidebar-item" data-href="/admin"><span class="sidebar-icon">📊</span>Dashboard</a>
+<a href="/admin/students"      class="sidebar-item" data-href="/admin/students"><span class="sidebar-icon">👥</span>Students</a>
+<a href="/admin/results"       class="sidebar-item" data-href="/admin/results"><span class="sidebar-icon">📝</span>Test Results</a>
+<span class="sidebar-label">Management</span>
+<a href="/admin/sme"           class="sidebar-item" data-href="/admin/sme"><span class="sidebar-icon">🧑‍🏫</span>SME Accounts</a>
+<a href="/admin/subscriptions" class="sidebar-item" data-href="/admin/subscriptions"><span class="sidebar-icon">💳</span>Subscriptions</a>
+<a href="/admin/revenue"       class="sidebar-item" data-href="/admin/revenue"><span class="sidebar-icon">💰</span>Revenue</a>
+<span class="sidebar-label">Tools</span>
+<a href="/admin/notifications" class="sidebar-item" data-href="/admin/notifications"><span class="sidebar-icon">🔔</span>Notifications</a>
+<a href="/admin/live-classes"  class="sidebar-item" data-href="/admin/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<a href="/admin/analytics"     class="sidebar-item" data-href="/admin/analytics"><span class="sidebar-icon">📈</span>Analytics</a>
+<a href="/admin/exam-date"     class="sidebar-item" data-href="/admin/exam-date"><span class="sidebar-icon">📅</span>Exam Date</a>
+<a href="/admin/emails"        class="sidebar-item" data-href="/admin/emails"><span class="sidebar-icon">📧</span>Email Reminders</a>
+<span class="sidebar-label">Account</span>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header flex justify-between items-center" style="flex-wrap:wrap;gap:12px;">
+  <div><h2>Students</h2><p>All registered students and their subscriptions.</p></div>
+  <input type="text" id="search" class="form-control" style="max-width:260px;" placeholder="Search by name or email…" oninput="filterStudents()">
+</div>
+<div class="card" style="padding:0;overflow:hidden;">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>Email</th><th>Plan</th><th>Expires</th><th>Joined</th><th>Active</th></tr></thead>
+      <tbody id="students-tbody"><tr><td colspan="6" style="color:var(--muted);">Loading…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let ALL_STUDENTS = [];
+
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (!Auth.requireRole(["admin","central_admin"])) return;
+  try {
+    ALL_STUDENTS = await API.adminStudents();
+    renderStudents(ALL_STUDENTS);
+  } catch(e) { toast(e.message,"error"); }
+});
+
+function renderStudents(list) {
+  const tbody = $("students-tbody");
+  if (!list.length) { tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);">No students found.</td></tr>`; return; }
+  tbody.innerHTML = list.map(s => {
+    const end   = s.subscription_end ? new Date(s.subscription_end).toLocaleDateString("en-IN") : "—";
+    const since = s.created_at ? new Date(s.created_at).toLocaleDateString("en-IN") : "—";
+    const plan  = s.subscription_plan || "none";
+    const planBadge = plan === "1year" ? "badge-green" : plan === "6month" ? "badge-blue" : plan === "trial" ? "badge-amber" : "badge-gray";
+    return `<tr>
+      <td style="font-weight:500;">${s.name}</td>
+      <td style="color:var(--muted2);font-size:0.875rem;">${s.email}</td>
+      <td><span class="badge ${planBadge}">${plan}</span></td>
+      <td style="font-size:0.875rem;color:var(--muted2);">${end}</td>
+      <td style="font-size:0.875rem;color:var(--muted2);">${since}</td>
+      <td><span class="badge ${s.is_active!==false?'badge-green':'badge-red'}">${s.is_active!==false?'Active':'Inactive'}</span></td>
+    </tr>`;
+  }).join("");
+}
+
+function filterStudents() {
+  const q = $("search").value.toLowerCase();
+  renderStudents(ALL_STUDENTS.filter(s => s.name?.toLowerCase().includes(q) || s.email?.toLowerCase().includes(q)));
+}
+</script>
+{% endblock %}

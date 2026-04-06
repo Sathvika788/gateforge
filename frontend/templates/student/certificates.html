@@ -1,0 +1,55 @@
+{% extends "base_app.html" %}
+{% block title %}Certificates — GateForge{% endblock %}
+{% block sidebar %}
+<span class="sidebar-label">Learning</span>
+<a href="/dashboard" class="sidebar-item" data-href="/dashboard"><span class="sidebar-icon">🏠</span>Dashboard</a>
+<a href="/courses" class="sidebar-item" data-href="/courses"><span class="sidebar-icon">📚</span>My Courses</a>
+<a href="/my-tests" class="sidebar-item" data-href="/my-tests"><span class="sidebar-icon">📝</span>My Tests</a>
+<a href="/leaderboard" class="sidebar-item" data-href="/leaderboard"><span class="sidebar-icon">🏆</span>Leaderboard</a>
+<a href="/forum" class="sidebar-item" data-href="/forum"><span class="sidebar-icon">💬</span>Forum</a>
+<a href="/live-classes" class="sidebar-item" data-href="/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<span class="sidebar-label">Tools</span>
+<a href="/bookmarks" class="sidebar-item" data-href="/bookmarks"><span class="sidebar-icon">🔖</span>Bookmarks</a>
+<a href="/notes" class="sidebar-item" data-href="/notes"><span class="sidebar-icon">📓</span>My Notes</a>
+<a href="/certificates" class="sidebar-item" data-href="/certificates"><span class="sidebar-icon">🎓</span>Certificates</a>
+<span class="sidebar-label">Account</span>
+<a href="/profile" class="sidebar-item" data-href="/profile"><span class="sidebar-icon">👤</span>Profile</a>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+{% block content %}
+<div class="page-header"><h2>🎓 My Certificates</h2><p>Certificates earned for completing subjects</p></div>
+<div id="cert-wrap"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  const user = await API.me();
+  try {
+    const certs = await API.get("/features/certificates");
+    const wrap  = document.getElementById("cert-wrap");
+    if (!certs.length) {
+      wrap.innerHTML = `<div class="card" style="text-align:center;padding:48px;color:var(--muted);">
+        <div style="font-size:3rem;margin-bottom:12px;">🎓</div>
+        <div style="font-weight:600;margin-bottom:8px;">No certificates yet</div>
+        <div style="color:var(--muted2);font-size:0.875rem;">Complete a subject to earn your certificate</div>
+      </div>`;
+      return;
+    }
+    wrap.innerHTML = certs.map(c => `
+      <div class="card mb-6" style="border:2px solid rgba(0,229,160,0.3);background:linear-gradient(135deg,rgba(0,229,160,0.04),rgba(0,229,160,0.01));">
+        <div style="text-align:center;padding:32px;">
+          <div style="font-size:3rem;margin-bottom:12px;">🏅</div>
+          <div style="font-size:0.75rem;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:8px;">Certificate of Completion</div>
+          <div style="font-family:var(--font-head);font-size:1.4rem;font-weight:800;color:var(--accent);margin-bottom:4px;">${c.student_name}</div>
+          <div style="font-size:0.875rem;color:var(--muted2);margin-bottom:16px;">has successfully completed</div>
+          <div style="font-family:var(--font-head);font-size:1.1rem;font-weight:700;margin-bottom:4px;">Subject ID: ${c.subject_id}</div>
+          <div style="font-size:0.78rem;color:var(--muted);">Issued on ${new Date(c.issued_at).toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"})}</div>
+          <div style="margin-top:16px;font-size:0.7rem;color:var(--muted);font-family:var(--font-mono);">ID: ${c.cert_id}</div>
+          <div style="margin-top:6px;font-size:0.72rem;color:var(--muted);">Developed by Zeta Solutions · GateForge</div>
+        </div>
+      </div>`).join("");
+  } catch(e) { toast(e.message,"error"); }
+});
+</script>
+{% endblock %}

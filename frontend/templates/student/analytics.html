@@ -1,0 +1,280 @@
+{% extends "base_app.html" %}
+{% block title %}My Analytics — GateForge{% endblock %}
+
+{% block sidebar %}
+<span class="sidebar-label">Learning</span>
+<a href="/dashboard"   class="sidebar-item" data-href="/dashboard"><span class="sidebar-icon">🏠</span>Dashboard</a>
+<a href="/courses"     class="sidebar-item" data-href="/courses"><span class="sidebar-icon">📚</span>My Courses</a>
+<a href="/my-tests"    class="sidebar-item" data-href="/my-tests"><span class="sidebar-icon">📝</span>My Tests</a>
+<a href="/analytics"   class="sidebar-item" data-href="/analytics"><span class="sidebar-icon">📊</span>My Analytics</a>
+<a href="/leaderboard" class="sidebar-item" data-href="/leaderboard"><span class="sidebar-icon">🏆</span>Leaderboard</a>
+<a href="/forum"       class="sidebar-item" data-href="/forum"><span class="sidebar-icon">💬</span>Forum</a>
+<a href="/live-classes" class="sidebar-item" data-href="/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<span class="sidebar-label">Tools</span>
+<a href="/bookmarks"   class="sidebar-item" data-href="/bookmarks"><span class="sidebar-icon">🔖</span>Bookmarks</a>
+<a href="/notes"       class="sidebar-item" data-href="/notes"><span class="sidebar-icon">📓</span>My Notes</a>
+<a href="/certificates" class="sidebar-item" data-href="/certificates"><span class="sidebar-icon">🎓</span>Certificates</a>
+<span class="sidebar-label">Account</span>
+<a href="/profile"     class="sidebar-item" data-href="/profile"><span class="sidebar-icon">👤</span>Profile</a>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>📊 My Analytics</h2>
+  <p>Track your performance, identify weak areas, and improve your score</p>
+</div>
+
+<!-- Top stats -->
+<div class="grid-4 mb-8">
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(0,229,160,0.1);">🎯</div>
+    <div class="metric-label">Avg Score</div>
+    <div class="metric-value" id="avg-score">—</div>
+    <div class="metric-sub" id="avg-sub">across all tests</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(124,58,237,0.1);">📝</div>
+    <div class="metric-label">Tests Taken</div>
+    <div class="metric-value" id="total-tests">—</div>
+    <div class="metric-sub" id="tests-sub">total attempts</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(245,158,11,0.1);">🏆</div>
+    <div class="metric-label">Best Score</div>
+    <div class="metric-value" id="best-score">—</div>
+    <div class="metric-sub" id="best-sub">personal best</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(239,68,68,0.1);">📈</div>
+    <div class="metric-label">Accuracy</div>
+    <div class="metric-value" id="accuracy">—</div>
+    <div class="metric-sub">correct answers</div>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:24px;">
+
+  <!-- Score trend -->
+  <div class="card">
+    <h3 style="font-family:var(--font-head);font-size:1rem;margin-bottom:20px;">Score Trend</h3>
+    <div id="trend-chart" style="height:200px;position:relative;">
+      <canvas id="trend-canvas"></canvas>
+    </div>
+    <div id="trend-empty" style="display:none;height:200px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:0.875rem;">Take more tests to see your trend</div>
+  </div>
+
+  <!-- Correct vs Wrong vs Skipped -->
+  <div class="card">
+    <h3 style="font-family:var(--font-head);font-size:1rem;margin-bottom:20px;">Answer Breakdown</h3>
+    <div id="breakdown-chart" style="height:200px;position:relative;">
+      <canvas id="breakdown-canvas"></canvas>
+    </div>
+    <div id="breakdown-empty" style="display:none;height:200px;align-items:center;justify-content:center;color:var(--muted);font-size:0.875rem;">No attempts yet</div>
+    <div id="breakdown-legend" style="display:flex;gap:16px;margin-top:14px;justify-content:center;flex-wrap:wrap;"></div>
+  </div>
+
+</div>
+
+<!-- Test-by-test detail -->
+<div class="card" style="padding:0;overflow:hidden;">
+  <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
+    <div style="font-family:var(--font-head);font-weight:700;">Test History</div>
+    <span id="history-count" class="badge badge-gray">0</span>
+  </div>
+  <div id="test-history" class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Test</th>
+          <th>Date</th>
+          <th>Score</th>
+          <th>Correct</th>
+          <th>Wrong</th>
+          <th>Skipped</th>
+          <th>Result</th>
+        </tr>
+      </thead>
+      <tbody id="history-tbody">
+        <tr><td colspan="7" style="color:var(--muted);">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Weak areas -->
+<div class="card mt-6">
+  <h3 style="font-family:var(--font-head);font-size:1rem;margin-bottom:16px;">Performance Analysis</h3>
+  <div id="analysis-content">
+    <div style="color:var(--muted);font-size:0.875rem;">Loading analysis...</div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+
+  try {
+    const attempts = await API.myAttempts();
+    const submitted = attempts
+      .filter(a => a.status === "submitted")
+      .sort((a,b) => (a.submitted_at||"") > (b.submitted_at||"") ? 1 : -1);
+
+    document.getElementById("history-count").textContent = submitted.length;
+
+    if (!submitted.length) {
+      document.getElementById("trend-chart").style.display    = "none";
+      document.getElementById("trend-empty").style.display    = "flex";
+      document.getElementById("breakdown-chart").style.display = "none";
+      document.getElementById("breakdown-empty").style.display = "flex";
+      document.getElementById("history-tbody").innerHTML =
+        `<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:32px;">No tests taken yet. Take your first test to see analytics here.</td></tr>`;
+      document.getElementById("analysis-content").innerHTML =
+        `<div style="color:var(--muted);">Take at least one test to see your analysis.</div>`;
+      return;
+    }
+
+    // ── Top stats ──────────────────────────────────────────────
+    const pcts     = submitted.map(a => parseFloat(a.percentage||0));
+    const avg      = pcts.reduce((s,v) => s+v, 0) / pcts.length;
+    const best     = Math.max(...pcts);
+    const totCorr  = submitted.reduce((s,a) => s + (a.correct||0), 0);
+    const totWrong = submitted.reduce((s,a) => s + (a.wrong||0), 0);
+    const totSkip  = submitted.reduce((s,a) => s + (a.skipped||0), 0);
+    const totQ     = totCorr + totWrong + totSkip;
+    const accuracy = totQ ? ((totCorr / totQ) * 100).toFixed(1) : 0;
+
+    document.getElementById("avg-score").textContent  = avg.toFixed(1) + "%";
+    document.getElementById("total-tests").textContent = submitted.length;
+    document.getElementById("best-score").textContent  = best.toFixed(1) + "%";
+    document.getElementById("accuracy").textContent    = accuracy + "%";
+
+    // Color avg score
+    const avgEl = document.getElementById("avg-score");
+    avgEl.style.color = avg >= 70 ? "var(--accent)" : avg >= 40 ? "var(--accent3)" : "var(--danger)";
+
+    // ── Trend chart ────────────────────────────────────────────
+    const trendCtx = document.getElementById("trend-canvas").getContext("2d");
+    new Chart(trendCtx, {
+      type: "line",
+      data: {
+        labels: submitted.map((a,i) => `Test ${i+1}`),
+        datasets: [{
+          label: "Score %",
+          data:  pcts,
+          borderColor: "#00e5a0",
+          backgroundColor: "rgba(0,229,160,0.08)",
+          pointBackgroundColor: "#00e5a0",
+          pointRadius: 5,
+          fill: true,
+          tension: 0.3,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          y: {
+            min: 0, max: 100,
+            grid: { color: "rgba(255,255,255,0.05)" },
+            ticks: { color: "#6b7685", callback: v => v + "%" }
+          },
+          x: { grid: { display: false }, ticks: { color: "#6b7685" } }
+        }
+      }
+    });
+
+    // ── Breakdown doughnut ─────────────────────────────────────
+    const bCtx = document.getElementById("breakdown-canvas").getContext("2d");
+    new Chart(bCtx, {
+      type: "doughnut",
+      data: {
+        labels: ["Correct","Wrong","Skipped"],
+        datasets: [{
+          data: [totCorr, totWrong, totSkip],
+          backgroundColor: ["#00e5a0","#ef4444","#6b7685"],
+          borderWidth: 0,
+          hoverOffset: 6,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        cutout: "70%",
+        plugins: { legend: { display: false } }
+      }
+    });
+
+    document.getElementById("breakdown-legend").innerHTML = [
+      { color:"#00e5a0", label:"Correct",  count: totCorr },
+      { color:"#ef4444", label:"Wrong",    count: totWrong },
+      { color:"#6b7685", label:"Skipped",  count: totSkip },
+    ].map(l => `
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span style="width:10px;height:10px;border-radius:50%;background:${l.color};flex-shrink:0;"></span>
+        <span style="font-size:0.78rem;color:var(--muted2);">${l.label}: <b style="color:var(--text);">${l.count}</b></span>
+      </div>`).join("");
+
+    // ── Test history table ─────────────────────────────────────
+    document.getElementById("history-tbody").innerHTML = submitted
+      .slice().reverse().map(a => {
+        const pct  = parseFloat(a.percentage||0);
+        const pass = pct >= 33;
+        return `<tr>
+          <td style="font-weight:500;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${a.test_title || a.test_id?.slice(-8) || "—"}</td>
+          <td style="color:var(--muted2);font-size:0.82rem;">${a.submitted_at ? new Date(a.submitted_at).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}) : "—"}</td>
+          <td><span style="font-weight:700;color:${pct>=70?"var(--accent)":pct>=40?"var(--accent3)":"var(--danger)"};">${pct.toFixed(1)}%</span></td>
+          <td style="color:var(--accent);">${a.correct||0}</td>
+          <td style="color:var(--danger);">${a.wrong||0}</td>
+          <td style="color:var(--muted);">${a.skipped||0}</td>
+          <td>
+            <span class="badge ${pass?"badge-green":"badge-red"}">${pass?"Pass":"Needs Work"}</span>
+            <a href="/results/${a.attempt_id}?test=${a.test_id}" class="btn-ghost btn-sm" style="margin-left:6px;">Review</a>
+          </td>
+        </tr>`;
+      }).join("");
+
+    // ── Performance analysis ───────────────────────────────────
+    const recent5    = submitted.slice(-5);
+    const recent5avg = recent5.reduce((s,a) => s + parseFloat(a.percentage||0), 0) / recent5.length;
+    const trend      = recent5avg > avg ? "improving 📈" : recent5avg < avg ? "declining 📉" : "stable ➡️";
+    const weakTests  = submitted.filter(a => parseFloat(a.percentage||0) < 40);
+    const strongTests= submitted.filter(a => parseFloat(a.percentage||0) >= 70);
+
+    document.getElementById("analysis-content").innerHTML = `
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;flex-wrap:wrap;">
+        <div style="padding:16px;background:rgba(0,229,160,0.06);border:1px solid rgba(0,229,160,0.15);border-radius:var(--r);">
+          <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Recent Trend</div>
+          <div style="font-size:1.1rem;font-weight:700;">${trend}</div>
+          <div style="font-size:0.78rem;color:var(--muted2);margin-top:4px;">Last 5 tests avg: ${recent5avg.toFixed(1)}%</div>
+        </div>
+        <div style="padding:16px;background:rgba(0,229,160,0.06);border:1px solid rgba(0,229,160,0.15);border-radius:var(--r);">
+          <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Strong Tests</div>
+          <div style="font-size:1.1rem;font-weight:700;color:var(--accent);">${strongTests.length} tests</div>
+          <div style="font-size:0.78rem;color:var(--muted2);margin-top:4px;">Scored 70%+ — keep it up!</div>
+        </div>
+        <div style="padding:16px;background:rgba(239,68,68,0.06);border:1px solid rgba(239,68,68,0.15);border-radius:var(--r);">
+          <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Needs Revision</div>
+          <div style="font-size:1.1rem;font-weight:700;color:var(--danger);">${weakTests.length} tests</div>
+          <div style="font-size:0.78rem;color:var(--muted2);margin-top:4px;">Scored below 40% — revisit topics</div>
+        </div>
+      </div>
+      <div style="margin-top:16px;padding:14px;background:var(--surface2);border-radius:var(--r);font-size:0.875rem;color:var(--muted2);line-height:1.7;">
+        <b style="color:var(--text);">💡 Tips based on your performance:</b><br>
+        ${avg < 40 ? "• Focus on understanding core concepts before attempting more tests<br>• Re-read topic notes and bookmarks<br>• Try the Forum to get doubts resolved" :
+          avg < 70 ? "• You're on the right track! Practice more mock tests<br>• Review your wrong answers after each test<br>• Target weak chapters with focused study" :
+                     "• Excellent performance! Try timed mock tests for exam simulation<br>• Help peers in the Forum to reinforce your knowledge<br>• Check the leaderboard — you might be near the top!"}
+      </div>`;
+
+  } catch(e) {
+    toast(e.message || "Failed to load analytics", "error");
+  }
+});
+</script>
+{% endblock %}

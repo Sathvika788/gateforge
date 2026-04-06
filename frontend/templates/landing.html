@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Busy Adhyapak — Master Your Exam{% endblock %}
+
+{% block content %}
+<!-- Hero -->
+<section class="hero">
+  <div class="hero-badge">🎯 India's Smart Learning Platform</div>
+  <h1>Master Exams with<br><span class="gradient">Expert-Led Learning</span></h1>
+  <p class="hero-sub">Structured content, adaptive tests, live classes, and deep analytics — everything you need to succeed in one place.</p>
+  <div class="hero-btns">
+    <a href="/signup" class="btn-accent" style="font-size:1rem;padding:13px 32px;">Start Free Trial →</a>
+    <a href="/login"  class="btn-ghost"  style="font-size:1rem;padding:13px 28px;">Login to Dashboard</a>
+  </div>
+  <div class="stats-row" style="max-width:700px;width:100%;">
+    <div class="stat-box"><div class="stat-num" data-count="12000" data-suffix="K+">0</div><div class="stat-label">Active Students</div></div>
+    <div class="stat-box"><div class="stat-num" data-count="850"   data-suffix="+">0</div><div class="stat-label">Expert Questions</div></div>
+    <div class="stat-box"><div class="stat-num" data-count="24"    data-suffix="">0</div><div class="stat-label">Subjects</div></div>
+    <div class="stat-box"><div class="stat-num" data-count="94"    data-suffix="%">0</div><div class="stat-label">Selection Rate</div></div>
+  </div>
+</section>
+
+<!-- Features -->
+<section class="section" style="background:var(--bg2);position:relative;z-index:1;">
+  <div class="container">
+    <div class="section-tag">Platform Features</div>
+    <h2 class="section-title" style="max-width:560px;">Everything you need to succeed</h2>
+    <div class="grid-3">
+      <div class="feature-card">
+        <div class="feature-icon">📚</div>
+        <h3>Structured Content</h3>
+        <p>Subject → Chapter → Subchapter → Topic hierarchy. Rich media: videos, diagrams, PDFs — all in one place.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon" style="background:rgba(124,58,237,0.1);">🧠</div>
+        <h3>Adaptive MCQ Tests</h3>
+        <p>Single & multiple answer MCQs with Accurate positive and negative marking. Subchapter, chapter, and full mock tests.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon" style="background:rgba(245,158,11,0.1);">📡</div>
+        <h3>Live Classes</h3>
+        <p>Join live doubt-clearing sessions with expert admins. Recordings saved and accessible instantly.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon" style="background:rgba(56,189,248,0.1);">📊</div>
+        <h3>Deep Analytics</h3>
+        <p>Track performance by subject, chapter, and question type. Identify weak areas and monitor improvement.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon" style="background:rgba(239,68,68,0.1);">⚡</div>
+        <h3>DynamoDB + DAX</h3>
+        <p>Millisecond reads via DAX cache. AWS ECS Fargate with Flask handles peak exam-day traffic effortlessly.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon" style="background:rgba(34,197,94,0.1);">🔐</div>
+        <h3>Role-Based Access</h3>
+        <p>Four roles: Student, SME, Admin, Central Admin. Granular JWT + RBAC enforced at every API layer.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Pricing -->
+<section class="section" style="position:relative;z-index:1;">
+  <div class="container" style="max-width:900px;">
+    <div class="section-tag" style="text-align:center;display:block;">Pricing</div>
+    <h2 class="section-title" style="text-align:center;margin-bottom:56px;">Simple, honest pricing</h2>
+    <div class="grid-3">
+      <div class="plan-card">
+        <div class="plan-name">Trial</div>
+        <div class="plan-price">Free<span></span></div>
+        <div class="plan-duration">7 days</div>
+        <ul class="plan-features">
+          <li><span class="text-accent">✓</span> Preview content</li>
+          <li><span class="text-accent">✓</span> 1 subject access</li>
+          <li style="color:var(--muted);">✗ Tests locked</li>
+          <li style="color:var(--muted);">✗ Live classes</li>
+        </ul>
+        <a href="/signup" class="btn-ghost btn-full">Start Trial</a>
+      </div>
+      <div class="plan-card featured">
+        <div class="plan-badge">POPULAR</div>
+        <div class="plan-name">6-Month</div>
+        <div class="plan-price">₹1,000<span>/6 mo</span></div>
+        <div class="plan-duration">Full platform access</div>
+        <ul class="plan-features">
+          <li><span class="text-accent">✓</span> All subjects & content</li>
+          <li><span class="text-accent">✓</span> Unlimited tests</li>
+          <li><span class="text-accent">✓</span> Live classes</li>
+          <li><span class="text-accent">✓</span> Performance analytics</li>
+        </ul>
+        <a href="/signup" class="btn-accent btn-full">Enrol Now</a>
+      </div>
+      <div class="plan-card">
+        <div class="plan-name">1-Year</div>
+        <div class="plan-price">₹2,000<span>/yr</span></div>
+        <div class="plan-duration">Best value — save 50%</div>
+        <ul class="plan-features">
+          <li><span class="text-accent">✓</span> Everything in 6-Month</li>
+          <li><span class="text-accent">✓</span> Priority support</li>
+          <li><span class="text-accent">✓</span> Full mock test series</li>
+          <li><span class="text-accent">✓</span> Completion certificate</li>
+        </ul>
+        <a href="/signup" class="btn-accent btn-full">Enrol Now</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="section" style="text-align:center;position:relative;z-index:1;">
+  <div class="container-sm">
+    <h2 style="margin-bottom:16px;">Ready to Start Learning?</h2>
+    <p style="margin-bottom:36px;font-size:1.05rem;">Join 12,000+ students already preparing smarter.</p>
+    <a href="/signup" class="btn-accent" style="font-size:1rem;padding:14px 36px;">Get Started Free →</a>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  // Redirect logged-in users
+  if (Auth.isLoggedIn()) {
+    const role = Auth.getRole();
+    if (role === "sme")           window.location.href = "/sme";
+    else if (role === "admin" || role === "central_admin") window.location.href = "/admin";
+    else                          window.location.href = "/dashboard";
+  }
+  animateCounters();
+});
+</script>
+{% endblock %}

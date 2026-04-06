@@ -1,0 +1,127 @@
+{% extends "base_app.html" %}
+{% block title %}Admin Dashboard — GATE LMS{% endblock %}
+
+{% block sidebar %}
+<span class="sidebar-label">Overview</span>
+<a href="/admin"               class="sidebar-item" data-href="/admin"><span class="sidebar-icon">📊</span>Dashboard</a>
+<a href="/admin/students"      class="sidebar-item" data-href="/admin/students"><span class="sidebar-icon">👥</span>Students</a>
+<a href="/admin/results"       class="sidebar-item" data-href="/admin/results"><span class="sidebar-icon">📝</span>Test Results</a>
+<span class="sidebar-label">Management</span>
+<a href="/admin/sme"           class="sidebar-item" data-href="/admin/sme"><span class="sidebar-icon">🧑‍🏫</span>SME Accounts</a>
+<a href="/admin/subscriptions" class="sidebar-item" data-href="/admin/subscriptions"><span class="sidebar-icon">💳</span>Subscriptions</a>
+<a href="/admin/revenue"       class="sidebar-item" data-href="/admin/revenue"><span class="sidebar-icon">💰</span>Revenue</a>
+<span class="sidebar-label">Tools</span>
+<a href="/admin/notifications" class="sidebar-item" data-href="/admin/notifications"><span class="sidebar-icon">🔔</span>Notifications</a>
+<a href="/admin/live-classes"  class="sidebar-item" data-href="/admin/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<a href="/admin/analytics"     class="sidebar-item" data-href="/admin/analytics"><span class="sidebar-icon">📈</span>Analytics</a>
+<a href="/admin/exam-date"     class="sidebar-item" data-href="/admin/exam-date"><span class="sidebar-icon">📅</span>Exam Date</a>
+<a href="/admin/emails"        class="sidebar-item" data-href="/admin/emails"><span class="sidebar-icon">📧</span>Email Reminders</a>
+<span class="sidebar-label">Account</span>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Admin Dashboard</h2>
+  <p>Platform overview and analytics.</p>
+</div>
+
+<div class="grid-4 mb-8" id="metrics">
+  <div class="metric-card"><div class="metric-icon" style="background:rgba(0,229,160,0.1);">👥</div><div class="metric-label">Total Students</div><div class="metric-value" id="m-students">—</div></div>
+  <div class="metric-card"><div class="metric-icon" style="background:rgba(124,58,237,0.1);">💳</div><div class="metric-label">Active Plans</div><div class="metric-value" id="m-active">—</div></div>
+  <div class="metric-card"><div class="metric-icon" style="background:rgba(245,158,11,0.1);">🧑‍🏫</div><div class="metric-label">SMEs</div><div class="metric-value" id="m-smes">—</div></div>
+  <div class="metric-card"><div class="metric-icon" style="background:rgba(56,189,248,0.1);">📝</div><div class="metric-label">Plan Breakdown</div><div style="font-size:0.8rem;color:var(--muted2);margin-top:8px;" id="m-plans">—</div></div>
+</div>
+
+<div class="grid-2 mb-8">
+  <!-- Enrollment bar chart -->
+  <div class="card">
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:4px;">Plan Distribution</h3>
+    <p style="font-size:0.8rem;margin-bottom:16px;">Students by subscription plan</p>
+    <div class="bar-chart" id="plan-chart">
+      <div style="color:var(--muted);font-size:0.875rem;">Loading…</div>
+    </div>
+  </div>
+  <!-- Quick links -->
+  <div class="card">
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:20px;">Quick Actions</h3>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <a href="/admin/sme"      class="sidebar-item" data-href="/admin/sme"><span class="sidebar-icon">🧑‍🏫</span>SME Accounts</a>
+<a href="/admin/subscriptions" class="sidebar-item" data-href="/admin/subscriptions"><span class="sidebar-icon">💳</span>Subscriptions</a>
+      <a href="/admin/students" class="btn-ghost" style="justify-content:flex-start;">👥 View All Students</a>
+      <a href="/admin/results"  class="btn-ghost" style="justify-content:flex-start;">📝 Test Results</a>
+    </div>
+  </div>
+</div>
+
+<!-- Recent results -->
+<div class="flex justify-between items-center mb-4">
+  <h3 style="font-family:var(--font-head);font-size:1.1rem;">Recent Submissions</h3>
+  <a href="/admin/results" style="font-size:0.875rem;color:var(--accent);">View all →</a>
+</div>
+<div class="card" style="padding:0;overflow:hidden;">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Student ID</th><th>Test</th><th>Type</th><th>Score</th><th>Date</th><th>Status</th></tr></thead>
+      <tbody id="results-tbody"><tr><td colspan="6" style="color:var(--muted);">Loading…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (!Auth.requireRole(["admin","central_admin"])) return;
+
+  try {
+    const [analytics, smes, results] = await Promise.all([
+      API.adminAnalytics(),
+      API.adminSMEs(),
+      API.adminResults()
+    ]);
+
+    $("m-students").textContent = analytics.total_students;
+    $("m-active").textContent   = analytics.active_subscriptions;
+    $("m-smes").textContent     = smes.length;
+
+    const plans = analytics.plan_breakdown || {};
+    $("m-plans").innerHTML = Object.entries(plans)
+      .map(([k,v]) => `<div>${k}: <b>${v}</b></div>`).join("") || "No data";
+
+    // Bar chart
+    const chart  = $("plan-chart");
+    const total  = Object.values(plans).reduce((a,b)=>a+b,0) || 1;
+    const colors = { trial:"var(--muted)", "6month":"var(--accent)", "1year":"var(--accent2)", none:"var(--border2)" };
+    chart.innerHTML = Object.entries(plans).map(([k,v]) => `
+      <div class="bar-col">
+        <div style="font-size:0.8rem;color:var(--text);margin-bottom:4px;">${v}</div>
+        <div class="bar" style="height:${Math.round(v/total*120)}px;background:${colors[k]||"var(--accent)"};"></div>
+        <div class="bar-label">${k}</div>
+      </div>`).join("");
+
+    // Results table
+    const tbody = $("results-tbody");
+    if (!results.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);">No results yet.</td></tr>`;
+    } else {
+      tbody.innerHTML = results.slice(0,15).map(r => {
+        const pct  = r.percentage ?? "—";
+        const badge = typeof pct === "number"
+          ? `<span class="badge ${pct>=60?'badge-green':pct>=40?'badge-amber':'badge-red'}">${pct.toFixed(1)}%</span>`
+          : `<span class="badge badge-gray">In progress</span>`;
+        return `<tr>
+          <td style="font-size:0.8rem;font-family:monospace;color:var(--muted2);">${r.user_id?.slice(-8)||"—"}</td>
+          <td>${r.test_title||r.test_id||"—"}</td>
+          <td><span class="badge badge-blue">${r.test_type||"—"}</span></td>
+          <td>${badge}</td>
+          <td style="font-size:0.8rem;color:var(--muted2);">${r.submitted_at ? new Date(r.submitted_at).toLocaleDateString("en-IN") : "—"}</td>
+          <td><span class="badge ${r.status==='submitted'?'badge-green':'badge-amber'}">${r.status||"—"}</span></td>
+        </tr>`;
+      }).join("");
+    }
+  } catch(e) { toast(e.message,"error"); }
+});
+</script>
+{% endblock %}

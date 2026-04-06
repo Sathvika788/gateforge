@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>{% block title %}Busy Adhyapak — Smart Learning Platform{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/main.css">
+{% block head %}{% endblock %}
+</head>
+<body class="app-body">
+
+<nav class="navbar">
+  <a class="logo-full" href="/">
+    <svg width="30" height="34" viewBox="0 0 72 80" fill="none">
+      <path d="M36 2 L66 14 L66 40 Q66 62 36 76 Q6 62 6 40 L6 14 Z" fill="#091810" stroke="#00e5a0" stroke-width="2"/>
+      <path d="M36 10 L58 20 L58 40 Q58 57 36 68 Q14 57 14 40 L14 20 Z" fill="none" stroke="#00e5a0" stroke-width="1" opacity="0.2"/>
+      <circle cx="16" cy="22" r="2.2" fill="#00e5a0" opacity="0.5"/>
+      <circle cx="56" cy="22" r="2.2" fill="#00e5a0" opacity="0.5"/>
+      <path d="M24 22 L25 19.5 L26 22 L28.5 22 L26.5 23.8 L27.2 26.5 L25 24.8 L22.8 26.5 L23.5 23.8 L21.5 22 Z" fill="#f59e0b" opacity="0.9" transform="scale(0.7) translate(14,10)"/>
+      <path d="M24 22 L25 19.5 L26 22 L28.5 22 L26.5 23.8 L27.2 26.5 L25 24.8 L22.8 26.5 L23.5 23.8 L21.5 22 Z" fill="#f59e0b" opacity="0.9" transform="scale(0.7) translate(27,10)"/>
+      <path d="M24 22 L25 19.5 L26 22 L28.5 22 L26.5 23.8 L27.2 26.5 L25 24.8 L22.8 26.5 L23.5 23.8 L21.5 22 Z" fill="#f59e0b" opacity="0.9" transform="scale(0.7) translate(40,10)"/>
+      <path d="M36 66 Q26 57 26 45 Q26 33 31 27 Q29 35 34 38 Q31 30 37 24 Q33 31 37 36 Q41 30 39 24 Q46 31 43 38 Q47 33 46 27 Q41 33 46 45 Q46 57 36 66Z" fill="#00e5a0"/>
+      <path d="M36 62 Q28 54 28 45 Q28 35 32 29 Q30 36 35 39 Q32 32 37 27 Q34 33 38 37 Q42 32 40 27 Q45 33 42 39 Q45 36 44 45 Q44 54 36 62Z" fill="#7fffd4" opacity="0.6"/>
+      <path d="M20 58 Q23 55 27 56" fill="none" stroke="#00e5a0" stroke-width="1.2" stroke-linecap="round" opacity="0.5"/>
+      <path d="M52 58 Q49 55 45 56" fill="none" stroke="#00e5a0" stroke-width="1.2" stroke-linecap="round" opacity="0.5"/>
+      <path d="M30 2 L36 6 L42 2" fill="none" stroke="#00e5a0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+      <circle cx="48" cy="28" r="1.2" fill="#f59e0b" opacity="0.8"/>
+    </svg>
+    <div class="logo-text">
+      <div class="logo-wordmark"><span class="logo-busy">Busy</span><span class="logo-adhyapak">Adhyapak</span></div>
+    </div>
+  </a>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <button class="theme-toggle" id="theme-btn" onclick="toggleTheme()" title="Toggle dark/light mode">🌙</button>
+    <div class="notif-bell" id="notif-bell" onclick="toggleNotifPanel()" style="cursor:pointer;position:relative;">
+      <span style="font-size:1.2rem;">🔔</span>
+      <span id="notif-badge" style="display:none;position:absolute;top:-4px;right:-4px;background:var(--danger);color:#fff;font-size:9px;font-weight:700;border-radius:99px;padding:1px 5px;min-width:16px;text-align:center;"></span>
+    </div>
+    <span id="nav-user-name" class="nav-username"></span>
+    <button class="btn-ghost sm" onclick="logout()">Logout</button>
+  </div>
+</nav>
+
+<!-- Notification panel -->
+<div id="notif-panel" style="display:none;position:fixed;top:62px;right:16px;width:340px;max-height:480px;overflow-y:auto;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);z-index:999;box-shadow:0 8px 32px rgba(0,0,0,0.3);">
+  <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+    <span style="font-weight:600;font-size:0.9rem;">Notifications</span>
+    <button class="btn-ghost btn-sm" onclick="markAllRead()" style="font-size:0.75rem;">Mark all read</button>
+  </div>
+  <div id="notif-list" style="padding:8px 0;">
+    <div style="padding:12px 18px;color:var(--muted);font-size:0.875rem;">Loading...</div>
+  </div>
+</div>
+
+<div class="app-layout">
+  <aside class="sidebar" id="sidebar">
+    {% block sidebar %}{% endblock %}
+  </aside>
+  <main class="app-main">
+    <div id="toast" class="toast"></div>
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<script src="/static/js/main.js"></script>
+{% block scripts %}{% endblock %}
+<script>
+// ── Theme toggle ──────────────────────────────────────────────
+function applyTheme(mode) {
+  document.body.classList.toggle("light-mode", mode === "light");
+  const btn = document.getElementById("theme-btn");
+  if (btn) btn.textContent = mode === "light" ? "🌙" : "☀️";
+}
+function toggleTheme() {
+  const current = localStorage.getItem("theme") || "dark";
+  const next    = current === "dark" ? "light" : "dark";
+  localStorage.setItem("theme", next);
+  applyTheme(next);
+}
+// Apply saved theme immediately
+applyTheme(localStorage.getItem("theme") || "dark");
+async function loadNotifications() {
+  try {
+    const data = await API.get("/features/notifications");
+    const badge = document.getElementById("notif-badge");
+    if (data.unread > 0) {
+      badge.textContent = data.unread > 9 ? "9+" : data.unread;
+      badge.style.display = "block";
+    } else {
+      badge.style.display = "none";
+    }
+    const list = document.getElementById("notif-list");
+    if (!data.notifications || !data.notifications.length) {
+      list.innerHTML = `<div style="padding:16px 18px;color:var(--muted);font-size:0.875rem;">No notifications yet.</div>`;
+      return;
+    }
+    list.innerHTML = data.notifications.map(n => `
+      <div onclick="readNotif('${n.notif_id}', this)"
+           style="padding:12px 18px;border-bottom:1px solid var(--border);cursor:pointer;
+                  background:${n.read ? 'transparent' : 'rgba(0,229,160,0.04)'};">
+        <div style="font-weight:${n.read ? '400' : '600'};font-size:0.875rem;margin-bottom:2px;">${n.title}</div>
+        <div style="font-size:0.78rem;color:var(--muted2);">${n.message}</div>
+        <div style="font-size:0.72rem;color:var(--muted);margin-top:4px;">${new Date(n.sent_at).toLocaleDateString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</div>
+      </div>`).join("");
+  } catch(e) {}
+}
+
+function toggleNotifPanel() {
+  const panel = document.getElementById("notif-panel");
+  const open  = panel.style.display === "none";
+  panel.style.display = open ? "block" : "none";
+  if (open) loadNotifications();
+}
+
+async function readNotif(id, el) {
+  try {
+    await API.post(`/features/notifications/${id}/read`, {});
+    el.style.background = "transparent";
+    el.querySelector("div").style.fontWeight = "400";
+    await loadNotifications();
+  } catch(e) {}
+}
+
+async function markAllRead() {
+  try {
+    await API.post("/features/notifications/read-all", {});
+    await loadNotifications();
+    toast("All notifications marked as read", "success");
+  } catch(e) {}
+}
+
+document.addEventListener("click", e => {
+  const panel = document.getElementById("notif-panel");
+  const bell  = document.getElementById("notif-bell");
+  if (panel && bell && !panel.contains(e.target) && !bell.contains(e.target)) {
+    panel.style.display = "none";
+  }
+});
+
+// Load notifs after page ready
+document.addEventListener("DOMContentLoaded", () => {
+  if (Auth.isLoggedIn() && Auth.getRole() === "student") {
+    setTimeout(loadNotifications, 1000);
+    // Streak ping
+    API.post("/features/streak/ping", {}).catch(() => {});
+  }
+});
+</script>
+</body>
+</html>

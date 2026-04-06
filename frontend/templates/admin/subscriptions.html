@@ -1,0 +1,194 @@
+{% extends "base_app.html" %}
+{% block title %}Subscriptions — GATE LMS{% endblock %}
+
+{% block sidebar %}
+<span class="sidebar-label">Overview</span>
+<a href="/admin"               class="sidebar-item" data-href="/admin"><span class="sidebar-icon">📊</span>Dashboard</a>
+<a href="/admin/students"      class="sidebar-item" data-href="/admin/students"><span class="sidebar-icon">👥</span>Students</a>
+<a href="/admin/results"       class="sidebar-item" data-href="/admin/results"><span class="sidebar-icon">📝</span>Test Results</a>
+<span class="sidebar-label">Management</span>
+<a href="/admin/sme"           class="sidebar-item" data-href="/admin/sme"><span class="sidebar-icon">🧑‍🏫</span>SME Accounts</a>
+<a href="/admin/subscriptions" class="sidebar-item" data-href="/admin/subscriptions"><span class="sidebar-icon">💳</span>Subscriptions</a>
+<a href="/admin/revenue"       class="sidebar-item" data-href="/admin/revenue"><span class="sidebar-icon">💰</span>Revenue</a>
+<span class="sidebar-label">Tools</span>
+<a href="/admin/notifications" class="sidebar-item" data-href="/admin/notifications"><span class="sidebar-icon">🔔</span>Notifications</a>
+<a href="/admin/live-classes"  class="sidebar-item" data-href="/admin/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<a href="/admin/analytics"     class="sidebar-item" data-href="/admin/analytics"><span class="sidebar-icon">📈</span>Analytics</a>
+<a href="/admin/exam-date"     class="sidebar-item" data-href="/admin/exam-date"><span class="sidebar-icon">📅</span>Exam Date</a>
+<a href="/admin/emails"        class="sidebar-item" data-href="/admin/emails"><span class="sidebar-icon">📧</span>Email Reminders</a>
+<span class="sidebar-label">Account</span>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Subscription Management</h2>
+  <p>Manually activate plans for students. No payment gateway needed.</p>
+</div>
+
+<!-- Quick activate form -->
+<div style="display:grid;grid-template-columns:1fr 360px;gap:24px;align-items:start;margin-bottom:28px;">
+  <div class="card" style="padding:0;overflow:hidden;">
+    <div style="padding:16px 20px;border-bottom:1px solid var(--border);font-family:var(--font-head);font-weight:700;">All Students</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Plan</th>
+            <th>Expires</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="sub-tbody">
+          <tr><td colspan="6" style="color:var(--muted);">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Activate form -->
+  <div class="card" style="position:sticky;top:90px;">
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:6px;">Activate Plan</h3>
+    <p style="font-size:0.82rem;color:var(--muted2);margin-bottom:20px;">
+      Manually activate any plan for a student. Use this instead of Razorpay for now.
+    </p>
+
+    <div id="activate-success" style="display:none;margin-bottom:14px;padding:12px 14px;background:rgba(0,229,160,0.1);border:1px solid rgba(0,229,160,0.25);border-radius:var(--r-sm);color:var(--accent);font-size:0.875rem;"></div>
+    <div id="activate-error"   style="display:none;margin-bottom:14px;padding:12px 14px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);border-radius:var(--r-sm);color:var(--danger);font-size:0.875rem;"></div>
+
+    <div class="form-group">
+      <label>Select Student</label>
+      <select id="act-student" class="form-control">
+        <option value="">— Select student —</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Plan</label>
+      <select id="act-plan" class="form-control">
+        <option value="trial">Trial — 7 days (Free)</option>
+        <option value="6month" selected>6 Month — ₹1,000</option>
+        <option value="1year">1 Year — ₹2,000</option>
+      </select>
+    </div>
+    <button class="btn-accent btn-full" id="act-btn" onclick="activatePlan()">
+      Activate Plan
+    </button>
+
+    <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border);">
+      <div style="font-size:0.8rem;color:var(--muted2);margin-bottom:10px;">
+        💡 How it works without Razorpay:
+      </div>
+      <div style="font-size:0.78rem;color:var(--muted);line-height:1.7;">
+        1. Student pays you (UPI/bank transfer/cash)<br>
+        2. You come here and activate their plan<br>
+        3. Student refreshes their profile — access unlocked<br>
+        4. When Razorpay is set up, payments auto-activate
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let ALL_STUDENTS = [];
+
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (!Auth.requireRole(["admin","central_admin"])) return;
+  await loadSubscriptions();
+});
+
+async function loadSubscriptions() {
+  try {
+    const data    = await API.get("/payment/admin/subscriptions");
+    ALL_STUDENTS  = data;
+    renderTable(data);
+    populateDropdown(data);
+  } catch(e) {
+    $("sub-tbody").innerHTML =
+      `<tr><td colspan="6" style="color:var(--danger);">${e.message}</td></tr>`;
+  }
+}
+
+function renderTable(students) {
+  const tbody = $("sub-tbody");
+  if (!students.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);">No students yet.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = students.map(s => {
+    const plan   = s.plan || "none";
+    const active = s.active;
+    const end    = s.subscription_end
+      ? new Date(s.subscription_end).toLocaleDateString("en-IN", {day:"numeric",month:"short",year:"numeric"})
+      : "—";
+    const planBadge = plan === "1year"   ? "badge-green"
+                    : plan === "6month"  ? "badge-blue"
+                    : plan === "trial"   ? "badge-amber"
+                    : "badge-gray";
+    return `<tr>
+      <td style="font-weight:500;">${s.name || "—"}</td>
+      <td style="color:var(--muted2);font-size:0.82rem;">${s.email || "—"}</td>
+      <td><span class="badge ${planBadge}">${plan}</span></td>
+      <td style="font-size:0.82rem;color:var(--muted2);">${end}</td>
+      <td><span class="badge ${active ? "badge-green" : "badge-red"}">${active ? "Active" : "Expired"}</span></td>
+      <td>
+        <button class="btn-ghost btn-sm"
+                onclick="quickActivate('${s.user_id}','${s.name}')">
+          Activate
+        </button>
+      </td>
+    </tr>`;
+  }).join("");
+}
+
+function populateDropdown(students) {
+  const sel = $("act-student");
+  sel.innerHTML = `<option value="">— Select student —</option>` +
+    students.map(s =>
+      `<option value="${s.user_id}">${s.name} (${s.email})</option>`
+    ).join("");
+}
+
+function quickActivate(userId, name) {
+  $("act-student").value = userId;
+  $("act-plan").value    = "6month";
+  $("act-plan").focus();
+  $("act-student").scrollIntoView({ behavior:"smooth", block:"center" });
+}
+
+async function activatePlan() {
+  const userId = $("act-student").value;
+  const plan   = $("act-plan").value;
+  const btn    = $("act-btn");
+  const okEl   = $("activate-success");
+  const errEl  = $("activate-error");
+
+  okEl.style.display  = "none";
+  errEl.style.display = "none";
+
+  if (!userId) { errEl.textContent = "Please select a student"; errEl.style.display="block"; return; }
+  if (!plan)   { errEl.textContent = "Please select a plan";    errEl.style.display="block"; return; }
+
+  setLoading(btn, true);
+  try {
+    const result = await API.post("/payment/admin/activate", {
+      user_id: userId,
+      plan:    plan,
+    });
+    okEl.textContent   = `✓ ${result.message}. Expires: ${new Date(result.subscription_end).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})}`;
+    okEl.style.display = "block";
+    $("act-student").value = "";
+    await loadSubscriptions();
+  } catch(e) {
+    errEl.textContent  = e.message;
+    errEl.style.display = "block";
+  }
+  setLoading(btn, false);
+}
+</script>
+{% endblock %}

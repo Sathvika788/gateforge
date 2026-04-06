@@ -1,0 +1,380 @@
+{% extends "base_app.html" %}
+{% block title %}SME Accounts — GATE LMS{% endblock %}
+
+{% block sidebar %}
+<span class="sidebar-label">Overview</span>
+<a href="/admin"               class="sidebar-item" data-href="/admin"><span class="sidebar-icon">📊</span>Dashboard</a>
+<a href="/admin/students"      class="sidebar-item" data-href="/admin/students"><span class="sidebar-icon">👥</span>Students</a>
+<a href="/admin/results"       class="sidebar-item" data-href="/admin/results"><span class="sidebar-icon">📝</span>Test Results</a>
+<span class="sidebar-label">Management</span>
+<a href="/admin/sme"           class="sidebar-item" data-href="/admin/sme"><span class="sidebar-icon">🧑‍🏫</span>SME Accounts</a>
+<a href="/admin/subscriptions" class="sidebar-item" data-href="/admin/subscriptions"><span class="sidebar-icon">💳</span>Subscriptions</a>
+<a href="/admin/revenue"       class="sidebar-item" data-href="/admin/revenue"><span class="sidebar-icon">💰</span>Revenue</a>
+<span class="sidebar-label">Tools</span>
+<a href="/admin/notifications" class="sidebar-item" data-href="/admin/notifications"><span class="sidebar-icon">🔔</span>Notifications</a>
+<a href="/admin/live-classes"  class="sidebar-item" data-href="/admin/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<a href="/admin/analytics"     class="sidebar-item" data-href="/admin/analytics"><span class="sidebar-icon">📈</span>Analytics</a>
+<a href="/admin/exam-date"     class="sidebar-item" data-href="/admin/exam-date"><span class="sidebar-icon">📅</span>Exam Date</a>
+<a href="/admin/emails"        class="sidebar-item" data-href="/admin/emails"><span class="sidebar-icon">📧</span>Email Reminders</a>
+<span class="sidebar-label">Account</span>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>SME Accounts</h2>
+  <p>Create and manage Subject Matter Experts. You must create a Subject before creating an SME.</p>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 400px;gap:24px;align-items:start;flex-wrap:wrap;">
+
+  <!-- SME list -->
+  <div>
+    <div class="card" style="padding:0;overflow:hidden;margin-bottom:24px;">
+      <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
+        <div style="font-family:var(--font-head);font-weight:700;">SME Accounts</div>
+        <span id="sme-count" class="badge badge-gray">0</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Subject</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="sme-tbody">
+            <tr><td colspan="5" style="color:var(--muted);">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Subjects list -->
+    <div class="card" style="padding:0;overflow:hidden;">
+      <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
+        <div style="font-family:var(--font-head);font-weight:700;">Subjects</div>
+        <button class="btn-accent btn-sm" onclick="showCreateSubjectForm()">+ Create Subject</button>
+      </div>
+
+      <!-- Create subject inline form -->
+      <div id="subject-form" style="display:none;padding:16px 20px;border-bottom:1px solid var(--border);background:rgba(0,229,160,0.03);">
+        <div style="font-size:0.85rem;font-weight:600;color:var(--muted2);margin-bottom:12px;">New Subject</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <input type="text" id="subj-name" class="form-control" placeholder="e.g. Electrical Engineering" style="flex:1;min-width:180px;">
+          <button class="btn-accent btn-sm" id="create-subj-btn" onclick="createSubject()">Create</button>
+          <button class="btn-ghost btn-sm" onclick="hideCreateSubjectForm()">Cancel</button>
+        </div>
+        <div id="subj-error" style="display:none;color:var(--danger);font-size:0.8rem;margin-top:8px;"></div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Subject Name</th>
+              <th>Subject ID</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="subjects-tbody">
+            <tr><td colspan="4" style="color:var(--muted);">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create SME form -->
+  <div class="card" style="position:sticky;top:90px;">
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:6px;">Create SME Account</h3>
+    <p style="font-size:0.8rem;color:var(--muted2);margin-bottom:20px;">Create a subject first, then assign it here.</p>
+
+    <div id="create-error" style="display:none;margin-bottom:14px;padding:10px 14px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);border-radius:var(--r-sm);color:var(--danger);font-size:0.85rem;"></div>
+    <div id="create-success" style="display:none;margin-bottom:14px;padding:10px 14px;background:rgba(0,229,160,0.1);border:1px solid rgba(0,229,160,0.25);border-radius:var(--r-sm);color:var(--accent);font-size:0.85rem;"></div>
+
+    <div class="form-group">
+      <label>Full Name</label>
+      <input type="text" id="sme-name" class="form-control" placeholder="Dr. Priya Nair">
+    </div>
+    <div class="form-group">
+      <label>Email</label>
+      <input type="email" id="sme-email" class="form-control" placeholder="sme@gate-lms.in">
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="sme-pw" class="form-control" placeholder="Min 8 characters">
+      <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">Share this with the SME securely</div>
+    </div>
+
+    <!-- Subject dropdown instead of text field -->
+    <div class="form-group">
+      <label>Assign Subject</label>
+      <select id="sme-subj" class="form-control">
+        <option value="">— Select a subject —</option>
+      </select>
+      <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">
+        No subjects yet?
+        <a onclick="showCreateSubjectForm()" style="color:var(--accent);cursor:pointer;">Create one first →</a>
+      </div>
+    </div>
+
+    <button class="btn-accent btn-full" id="create-sme-btn" onclick="createSME()">
+      Create SME Account
+    </button>
+
+    <!-- Edit SME subject -->
+    <div style="margin-top:24px;padding-top:20px;border-top:1px solid var(--border);">
+      <div style="font-size:0.85rem;font-weight:600;color:var(--muted2);margin-bottom:12px;">Fix existing SME subject</div>
+      <div class="form-group">
+        <label>Select SME</label>
+        <select id="edit-sme-select" class="form-control">
+          <option value="">— Select SME —</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Assign New Subject</label>
+        <select id="edit-subj-select" class="form-control">
+          <option value="">— Select subject —</option>
+        </select>
+      </div>
+      <button class="btn-ghost btn-full btn-sm" id="update-sme-btn" onclick="updateSMESubject()">
+        Update Subject
+      </button>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let ALL_SUBJECTS = [];
+let ALL_SMES     = [];
+
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (!Auth.requireRole(["admin","central_admin"])) return;
+  await Promise.all([loadSMEs(), loadSubjects()]);
+});
+
+// ── Subjects ─────────────────────────────────────────────────────
+async function loadSubjects() {
+  try {
+    ALL_SUBJECTS = await API.subjects();
+    renderSubjectsTable();
+    populateSubjectDropdowns();
+  } catch(e) {
+    $("subjects-tbody").innerHTML = `<tr><td colspan="4" style="color:var(--danger);">${e.message}</td></tr>`;
+  }
+}
+
+function renderSubjectsTable() {
+  const tbody = $("subjects-tbody");
+  if (!ALL_SUBJECTS.length) {
+    tbody.innerHTML = `<tr><td colspan="4" style="color:var(--muted);padding:16px;">
+      No subjects yet. Click <b>+ Create Subject</b> above to add one.
+    </td></tr>`;
+    return;
+  }
+  tbody.innerHTML = ALL_SUBJECTS.map(s => `
+    <tr>
+      <td style="font-weight:500;">${s.name}</td>
+      <td>
+        <code style="font-size:0.72rem;background:var(--surface2);padding:2px 8px;border-radius:4px;cursor:pointer;"
+              onclick="copyText('${s.subject_id}',this)"
+              title="Click to copy full ID">
+          ${s.subject_id?.slice(-14) || '—'}…
+        </code>
+      </td>
+      <td>
+        <span class="badge ${s.published ? 'badge-green' : 'badge-gray'}">
+          ${s.published ? 'Published' : 'Draft'}
+        </span>
+      </td>
+      <td>
+        <button class="btn-ghost btn-sm"
+                onclick="togglePublish('${s.subject_id}', ${s.published})">
+          ${s.published ? 'Unpublish' : 'Publish'}
+        </button>
+      </td>
+    </tr>`).join("");
+}
+
+function populateSubjectDropdowns() {
+  const opts = ALL_SUBJECTS.map(s =>
+    `<option value="${s.subject_id}">${s.name}</option>`).join("");
+
+  const sel1 = $("sme-subj");
+  const sel2 = $("edit-subj-select");
+  sel1.innerHTML = `<option value="">— Select a subject —</option>` + opts;
+  sel2.innerHTML = `<option value="">— Select subject —</option>`   + opts;
+}
+
+function showCreateSubjectForm() {
+  $("subject-form").style.display = "block";
+  $("subj-name").focus();
+}
+function hideCreateSubjectForm() {
+  $("subject-form").style.display = "none";
+  $("subj-name").value = "";
+  $("subj-error").style.display = "none";
+}
+
+async function createSubject() {
+  const name = $("subj-name").value.trim();
+  const btn  = $("create-subj-btn");
+  const errEl = $("subj-error");
+  errEl.style.display = "none";
+
+  if (!name) { errEl.textContent = "Subject name is required"; errEl.style.display="block"; return; }
+
+  setLoading(btn, true);
+  try {
+    const smeId = ALL_SMES.length ? ALL_SMES[0].user_id : "unassigned";
+    const subj  = await API.post("/content/subjects", { name, sme_id: smeId });
+    toast(`Subject "${name}" created!`, "success");
+    hideCreateSubjectForm();
+    await loadSubjects();
+  } catch(e) {
+    errEl.textContent = e.message;
+    errEl.style.display = "block";
+  }
+  setLoading(btn, false);
+}
+
+async function togglePublish(subjectId, currentlyPublished) {
+  try {
+    await API.patch(`/content/subjects/${subjectId}`, { published: !currentlyPublished });
+    toast(`Subject ${!currentlyPublished ? "published" : "unpublished"}!`, "success");
+    await loadSubjects();
+  } catch(e) { toast(e.message, "error"); }
+}
+
+function copyText(text, el) {
+  navigator.clipboard.writeText(text).then(() => {
+    const orig = el.textContent;
+    el.textContent = "Copied!";
+    el.style.color = "var(--accent)";
+    setTimeout(() => { el.textContent = orig; el.style.color = ""; }, 1500);
+  });
+}
+
+// ── SMEs ──────────────────────────────────────────────────────────
+async function loadSMEs() {
+  try {
+    ALL_SMES = await API.adminSMEs();
+    $("sme-count").textContent = ALL_SMES.length;
+    renderSMETable();
+    populateSMEDropdown();
+  } catch(e) {
+    $("sme-tbody").innerHTML = `<tr><td colspan="5" style="color:var(--danger);">${e.message}</td></tr>`;
+  }
+}
+
+function renderSMETable() {
+  const tbody = $("sme-tbody");
+  if (!ALL_SMES.length) {
+    tbody.innerHTML = `<tr><td colspan="5" style="color:var(--muted);">No SMEs yet.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = ALL_SMES.map(s => {
+    const subj = ALL_SUBJECTS.find(sub => sub.subject_id === s.subject_id);
+    const subjLabel = subj
+      ? `<span style="color:var(--accent);font-size:0.82rem;">${subj.name}</span>`
+      : s.subject_id
+        ? `<span style="color:var(--danger);font-size:0.78rem;" title="${s.subject_id}">⚠ Invalid ID</span>`
+        : `<span style="color:var(--muted);font-size:0.82rem;">Not assigned</span>`;
+    return `<tr>
+      <td style="font-weight:500;">${s.name}</td>
+      <td style="color:var(--muted2);font-size:0.82rem;">${s.email}</td>
+      <td>${subjLabel}</td>
+      <td><span class="badge ${s.is_active!==false ? 'badge-green' : 'badge-red'}">
+        ${s.is_active!==false ? 'Active' : 'Inactive'}
+      </span></td>
+      <td>
+        ${s.is_active!==false
+          ? `<button class="btn-danger btn-sm" onclick="deactivateSME('${s.user_id}')">Deactivate</button>`
+          : `<span style="color:var(--muted);font-size:0.8rem;">Deactivated</span>`}
+      </td>
+    </tr>`;
+  }).join("");
+}
+
+function populateSMEDropdown() {
+  const sel = $("edit-sme-select");
+  sel.innerHTML = `<option value="">— Select SME —</option>` +
+    ALL_SMES.map(s => `<option value="${s.user_id}">${s.name} (${s.email})</option>`).join("");
+}
+
+async function createSME() {
+  const btn   = $("create-sme-btn");
+  const errEl = $("create-error");
+  const okEl  = $("create-success");
+  errEl.style.display = "none";
+  okEl.style.display  = "none";
+
+  const d = {
+    name:       $("sme-name").value.trim(),
+    email:      $("sme-email").value.trim(),
+    password:   $("sme-pw").value,
+    subject_id: $("sme-subj").value,
+  };
+
+  if (!d.name)       { errEl.textContent = "Full name is required";    errEl.style.display="block"; return; }
+  if (!d.email)      { errEl.textContent = "Email is required";        errEl.style.display="block"; return; }
+  if (!d.password || d.password.length < 8) {
+                       errEl.textContent = "Password must be at least 8 characters"; errEl.style.display="block"; return; }
+  if (!d.subject_id) { errEl.textContent = "Please select a subject"; errEl.style.display="block"; return; }
+
+  setLoading(btn, true);
+  try {
+    await API.createSME(d);
+    const subjName = ALL_SUBJECTS.find(s => s.subject_id === d.subject_id)?.name || d.subject_id;
+    okEl.textContent = `✓ SME "${d.name}" created and assigned to "${subjName}". They can now login at /login with the SME tab.`;
+    okEl.style.display = "block";
+    ["sme-name","sme-email","sme-pw"].forEach(id => $(id).value = "");
+    $("sme-subj").value = "";
+    await loadSMEs();
+  } catch(e) {
+    errEl.textContent = e.message;
+    errEl.style.display = "block";
+  }
+  setLoading(btn, false);
+}
+
+async function updateSMESubject() {
+  const smeId   = $("edit-sme-select").value;
+  const subjId  = $("edit-subj-select").value;
+  const btn     = $("update-sme-btn");
+
+  if (!smeId)  { toast("Select an SME", "error");     return; }
+  if (!subjId) { toast("Select a subject", "error");  return; }
+
+  setLoading(btn, true);
+  try {
+    await API.patch(`/admin/sme/${smeId}`, { subject_id: subjId });
+    const subjName = ALL_SUBJECTS.find(s => s.subject_id === subjId)?.name || subjId;
+    const smeName  = ALL_SMES.find(s => s.user_id === smeId)?.name || smeId;
+    toast(`${smeName} is now assigned to "${subjName}"`, "success");
+    $("edit-sme-select").value = "";
+    $("edit-subj-select").value = "";
+    await loadSMEs();
+  } catch(e) { toast(e.message, "error"); }
+  setLoading(btn, false);
+}
+
+async function deactivateSME(uid) {
+  if (!confirm("Deactivate this SME account?")) return;
+  try {
+    await API.post(`/admin/sme/${uid}/deactivate`, {});
+    toast("SME deactivated", "success");
+    await loadSMEs();
+  } catch(e) { toast(e.message, "error"); }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base_app.html" %}
+{% block title %}My Tests — GATE LMS{% endblock %}
+
+{% block sidebar %}
+<span class="sidebar-label">Learning</span>
+<a href="/dashboard"    class="sidebar-item" data-href="/dashboard"><span class="sidebar-icon">🏠</span>Dashboard</a>
+<a href="/courses"      class="sidebar-item" data-href="/courses"><span class="sidebar-icon">📚</span>My Courses</a>
+<a href="/my-tests"     class="sidebar-item" data-href="/my-tests"><span class="sidebar-icon">📝</span>My Tests</a>
+<a href="/leaderboard"  class="sidebar-item" data-href="/leaderboard"><span class="sidebar-icon">🏆</span>Leaderboard</a>
+<a href="/forum"        class="sidebar-item" data-href="/forum"><span class="sidebar-icon">💬</span>Forum</a>
+<a href="/live-classes" class="sidebar-item" data-href="/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<span class="sidebar-label">Tools</span>
+<a href="/bookmarks"    class="sidebar-item" data-href="/bookmarks"><span class="sidebar-icon">🔖</span>Bookmarks</a>
+<a href="/notes"        class="sidebar-item" data-href="/notes"><span class="sidebar-icon">📓</span>My Notes</a>
+<a href="/certificates" class="sidebar-item" data-href="/certificates"><span class="sidebar-icon">🎓</span>Certificates</a>
+<span class="sidebar-label">Account</span>
+<a href="/profile"      class="sidebar-item" data-href="/profile"><span class="sidebar-icon">👤</span>Profile</a>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>My Tests</h2>
+  <p>All your test attempts and results.</p>
+</div>
+<div id="tests-container"><div style="color:var(--muted);">Loading…</div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  try {
+    const attempts = await API.myAttempts();
+    const cont     = $("tests-container");
+    if (!attempts.length) {
+      cont.innerHTML = `<div style="color:var(--muted);padding:40px 0;">No tests taken yet. Explore a subject to start!</div>`;
+      return;
+    }
+    const sorted = attempts.sort((a,b) => (b.submitted_at||b.started_at||"") > (a.submitted_at||a.started_at||"") ? 1 : -1);
+    cont.innerHTML = sorted.map(a => {
+      const done = a.status === "submitted";
+      const badge = done
+        ? `<span class="badge badge-green">${(a.percentage||0).toFixed(1)}%</span>`
+        : `<span class="badge badge-amber">In Progress</span>`;
+      const action = done
+        ? `<a href="/results/${a.attempt_id}?test=${a.test_id}" class="btn-ghost btn-sm">View Results</a>`
+        : `<a href="/test/${a.test_id}" class="btn-accent btn-sm">Continue</a>`;
+      return `
+        <div class="test-item" style="margin-bottom:10px;">
+          <div class="test-item-icon" style="background:rgba(0,229,160,0.1);">📝</div>
+          <div class="test-item-info">
+            <div class="test-item-title">${a.test_title || a.test_id}</div>
+            <div class="test-item-meta">${a.test_type||""} · ${a.submitted_at ? new Date(a.submitted_at).toLocaleDateString("en-IN") : "In progress"}
+              ${done ? ` · ${a.correct||0} correct, ${a.wrong||0} wrong, ${a.skipped||0} skipped` : ""}</div>
+          </div>
+          ${badge}
+          ${action}
+        </div>`;
+    }).join("");
+  } catch(e) { $("tests-container").innerHTML = `<div class="text-danger">${e.message}</div>`; }
+});
+</script>
+{% endblock %}

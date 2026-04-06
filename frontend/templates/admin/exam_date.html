@@ -1,0 +1,73 @@
+{% extends "base_app.html" %}
+{% block title %}Exam Date — GateForge{% endblock %}
+{% block sidebar %}
+<span class="sidebar-label">Overview</span>
+<a href="/admin"               class="sidebar-item" data-href="/admin"><span class="sidebar-icon">📊</span>Dashboard</a>
+<a href="/admin/students"      class="sidebar-item" data-href="/admin/students"><span class="sidebar-icon">👥</span>Students</a>
+<a href="/admin/results"       class="sidebar-item" data-href="/admin/results"><span class="sidebar-icon">📝</span>Test Results</a>
+<span class="sidebar-label">Management</span>
+<a href="/admin/sme"           class="sidebar-item" data-href="/admin/sme"><span class="sidebar-icon">🧑‍🏫</span>SME Accounts</a>
+<a href="/admin/subscriptions" class="sidebar-item" data-href="/admin/subscriptions"><span class="sidebar-icon">💳</span>Subscriptions</a>
+<a href="/admin/revenue"       class="sidebar-item" data-href="/admin/revenue"><span class="sidebar-icon">💰</span>Revenue</a>
+<span class="sidebar-label">Tools</span>
+<a href="/admin/notifications" class="sidebar-item" data-href="/admin/notifications"><span class="sidebar-icon">🔔</span>Notifications</a>
+<a href="/admin/live-classes"  class="sidebar-item" data-href="/admin/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<a href="/admin/analytics"     class="sidebar-item" data-href="/admin/analytics"><span class="sidebar-icon">📈</span>Analytics</a>
+<a href="/admin/exam-date"     class="sidebar-item" data-href="/admin/exam-date"><span class="sidebar-icon">📅</span>Exam Date</a>
+<a href="/admin/emails"        class="sidebar-item" data-href="/admin/emails"><span class="sidebar-icon">📧</span>Email Reminders</a>
+<span class="sidebar-label">Account</span>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+{% block content %}
+<div class="page-header"><h2>📅 GATE Exam Date</h2><p>Set the official GATE exam date — shows countdown on student dashboards</p></div>
+<div style="max-width:560px;">
+  <div class="card mb-6" id="current-date-card" style="display:none;">
+    <div style="font-size:0.8rem;color:var(--muted);margin-bottom:4px;">Currently set</div>
+    <div id="current-date-display" style="font-family:var(--font-head);font-size:1.4rem;font-weight:800;color:var(--accent);"></div>
+    <div id="days-left-display" style="font-size:0.875rem;color:var(--muted2);margin-top:4px;"></div>
+  </div>
+  <div class="card">
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:20px;">Set Exam Date</h3>
+    <div class="form-group"><label>Exam Name</label><input type="text" id="exam-name" class="form-control" value="GATE 2027" placeholder="e.g. GATE 2027"></div>
+    <div class="form-group"><label>Exam Date</label><input type="date" id="exam-date" class="form-control"></div>
+    <button class="btn-accent btn-full" id="set-btn" onclick="setDate()">Save Exam Date</button>
+    <p style="font-size:0.75rem;color:var(--muted);margin-top:10px;">This countdown appears prominently on every student's dashboard.</p>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (!Auth.requireRole(["admin","central_admin"])) return;
+  try {
+    const data = await API.get("/features/exam-date");
+    if (data.exam_date) {
+      document.getElementById("current-date-card").style.display = "block";
+      document.getElementById("current-date-display").textContent =
+        `${data.exam_name} — ${new Date(data.exam_date).toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"})}`;
+      document.getElementById("days-left-display").textContent =
+        data.days_left > 0 ? `${data.days_left} days remaining` : "Exam has passed";
+      document.getElementById("exam-name").value = data.exam_name || "GATE 2027";
+      document.getElementById("exam-date").value = data.exam_date?.split("T")[0] || "";
+    }
+  } catch(e) {}
+});
+async function setDate() {
+  const name = document.getElementById("exam-name").value.trim();
+  const date = document.getElementById("exam-date").value;
+  const btn  = document.getElementById("set-btn");
+  if (!date) { toast("Select a date","error"); return; }
+  setLoading(btn, true);
+  try {
+    await API.post("/features/exam-date", {
+      exam_date: new Date(date).toISOString(),
+      exam_name: name
+    });
+    toast("Exam date saved! Students will see the countdown.","success");
+    window.location.reload();
+  } catch(e) { toast(e.message,"error"); }
+  setLoading(btn, false);
+}
+</script>
+{% endblock %}

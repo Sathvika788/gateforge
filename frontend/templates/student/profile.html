@@ -1,0 +1,191 @@
+{% extends "base_app.html" %}
+{% block title %}Profile — GATE LMS{% endblock %}
+
+{% block sidebar %}
+<span class="sidebar-label">Learning</span>
+<a href="/dashboard"    class="sidebar-item" data-href="/dashboard"><span class="sidebar-icon">🏠</span>Dashboard</a>
+<a href="/courses"      class="sidebar-item" data-href="/courses"><span class="sidebar-icon">📚</span>My Courses</a>
+<a href="/my-tests"     class="sidebar-item" data-href="/my-tests"><span class="sidebar-icon">📝</span>My Tests</a>
+<a href="/leaderboard"  class="sidebar-item" data-href="/leaderboard"><span class="sidebar-icon">🏆</span>Leaderboard</a>
+<a href="/forum"        class="sidebar-item" data-href="/forum"><span class="sidebar-icon">💬</span>Forum</a>
+<a href="/live-classes" class="sidebar-item" data-href="/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<span class="sidebar-label">Tools</span>
+<a href="/bookmarks"    class="sidebar-item" data-href="/bookmarks"><span class="sidebar-icon">🔖</span>Bookmarks</a>
+<a href="/notes"        class="sidebar-item" data-href="/notes"><span class="sidebar-icon">📓</span>My Notes</a>
+<a href="/certificates" class="sidebar-item" data-href="/certificates"><span class="sidebar-icon">🎓</span>Certificates</a>
+<span class="sidebar-label">Account</span>
+<a href="/profile"      class="sidebar-item" data-href="/profile"><span class="sidebar-icon">👤</span>Profile</a>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header"><h2>Profile</h2><p>Manage your account and subscription.</p></div>
+<div style="max-width:600px;">
+  <!-- User info -->
+  <div class="card mb-6">
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:20px;">Account Details</h3>
+    <div style="display:flex;gap:16px;align-items:center;margin-bottom:24px;">
+      <div style="width:56px;height:56px;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-family:var(--font-head);font-size:1.4rem;font-weight:800;color:var(--bg);" id="avatar-initials">?</div>
+      <div>
+        <div style="font-family:var(--font-head);font-weight:700;font-size:1.1rem;" id="profile-name">—</div>
+        <div style="font-size:0.875rem;color:var(--muted2);" id="profile-email">—</div>
+      </div>
+    </div>
+    <div class="grid-2" style="gap:14px;">
+      <div><div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Role</div><div id="profile-role">—</div></div>
+      <div><div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Plan</div><div id="profile-plan">—</div></div>
+      <div><div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Member since</div><div id="profile-since">—</div></div>
+      <div><div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Expires</div><div id="profile-expiry">—</div></div>
+    </div>
+  </div>
+
+  <!-- Change password -->
+  <div class="card mb-6">
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:20px;">Change Password</h3>
+    <div class="form-group"><label>Current password</label><input type="password" id="cur-pw" class="form-control" placeholder="••••••••"></div>
+    <div class="form-group"><label>New password</label><input type="password" id="new-pw" class="form-control" placeholder="Min 8 characters"></div>
+    <button class="btn-accent btn-sm" id="pw-btn" onclick="changePassword()">Update Password</button>
+  </div>
+
+  <!-- Upgrade -->
+  <div class="card" id="upgrade-card" style="display:none;">
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:12px;">Upgrade Plan</h3>
+    <p style="margin-bottom:20px;">Get full access to all subjects, tests, and live classes.</p>
+    <div class="flex gap-3 flex-wrap">
+      <button class="btn-ghost" onclick="upgradePlan('6month')">6 Months — ₹1,000</button>
+      <button class="btn-accent" onclick="upgradePlan('1year')">1 Year — ₹2,000</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+
+  // Always fetch fresh from server
+  let user;
+  try {
+    user = await API.me();
+    localStorage.setItem("user", JSON.stringify(user));
+  } catch(e) {
+    user = Auth.getUser();
+  }
+
+  const initials = (user.name||"?").split(" ").map(n=>n[0]).join("").toUpperCase().slice(0,2);
+  $("avatar-initials").textContent = initials;
+  $("profile-name").textContent    = user.name || "—";
+  $("profile-email").textContent   = user.email || "—";
+  $("profile-role").textContent    = (user.role||"").replace("_"," ");
+
+  const plan = user.subscription_plan || "none";
+  $("profile-plan").textContent = plan;
+
+  const end = user.subscription_end;
+  if (end) {
+    const endDate  = new Date(end);
+    const now      = new Date();
+    const daysLeft = Math.ceil((endDate - now) / (1000 * 60 * 60 * 24));
+    $("profile-expiry").textContent = daysLeft > 0
+      ? `${endDate.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})} (${daysLeft} days left)`
+      : "Expired";
+    $("profile-expiry").style.color = daysLeft > 0
+      ? (daysLeft < 30 ? "var(--accent3)" : "var(--accent)")
+      : "var(--danger)";
+  } else {
+    $("profile-expiry").textContent = "No active plan";
+    $("profile-expiry").style.color = "var(--danger)";
+  }
+
+  $("profile-since").textContent = user.created_at
+    ? new Date(user.created_at).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})
+    : "—";
+
+  // Show upgrade card only if no active plan or expired
+  const hasActivePlan = end && new Date(end) > new Date();
+  if (!hasActivePlan) $("upgrade-card").style.display = "block";
+
+  if (new URLSearchParams(location.search).get("pay"))
+    upgradePlan(Store.get("pending_plan","6month"));
+});
+
+async function changePassword() {
+  const cur = $("cur-pw").value; const nw = $("new-pw").value;
+  const btn = $("pw-btn");
+  if (!cur || !nw) { toast("Both passwords required","error"); return; }
+  if (nw.length < 8) { toast("Password must be at least 8 chars","error"); return; }
+  setLoading(btn, true);
+  try {
+    await API.post("/auth/change-password", { current_password:cur, new_password:nw });
+    toast("Password updated!","success");
+    $("cur-pw").value = $("new-pw").value = "";
+  } catch(e) { toast(e.message,"error"); }
+  setLoading(btn, false);
+}
+
+async function upgradePlan(plan) {
+  try {
+    // First try the request endpoint (works without Razorpay)
+    const result = await API.post("/payment/request", { plan });
+
+    if (result.pending) {
+      // No Razorpay — show manual payment instructions
+      const msg = document.getElementById("upgrade-card");
+      msg.innerHTML = `
+        <div style="background:rgba(0,229,160,0.08);border:1px solid rgba(0,229,160,0.2);border-radius:var(--r);padding:20px;">
+          <div style="font-family:var(--font-head);font-size:1rem;font-weight:700;color:var(--accent);margin-bottom:12px;">
+            ✓ Plan Request Submitted!
+          </div>
+          <p style="font-size:0.875rem;color:var(--muted2);margin-bottom:12px;line-height:1.7;">
+            Your request for the <strong style="color:var(--text);">${plan}</strong> plan has been submitted.
+            Please contact your admin to activate it.
+          </p>
+          <div style="background:var(--surface2);border-radius:var(--r-sm);padding:14px;font-size:0.82rem;color:var(--muted2);line-height:1.8;">
+            <strong style="color:var(--text);">Next steps:</strong><br>
+            1. Pay via UPI / bank transfer (contact admin for details)<br>
+            2. Share your payment screenshot with admin<br>
+            3. Admin activates your plan from the admin panel<br>
+            4. Refresh this page — your plan will be active
+          </div>
+          <button class="btn-ghost btn-sm" style="margin-top:14px;" onclick="location.reload()">Refresh to check status</button>
+        </div>`;
+      return;
+    }
+
+    // Trial activated
+    if (result.plan === "trial") {
+      toast("Trial activated!", "success");
+      setTimeout(() => location.reload(), 1000);
+      return;
+    }
+
+    // Razorpay configured — open checkout
+    const rzp = new Razorpay({
+      key:         result.key_id,
+      amount:      result.amount,
+      currency:    result.currency,
+      name:        "GATE LMS",
+      description: `${plan} subscription`,
+      order_id:    result.order_id,
+      handler: async (resp) => {
+        await API.post("/payment/verify", resp);
+        toast("Subscription activated!", "success");
+        setTimeout(() => location.reload(), 1200);
+      },
+      prefill: { name: Auth.getUser()?.name, email: Auth.getUser()?.email },
+      theme: { color: "#00e5a0" }
+    });
+    rzp.open();
+
+  } catch(e) {
+    if (e.status === 503) {
+      toast("Payment gateway not set up. Contact your admin to activate your plan.", "error");
+    } else {
+      toast(e.message || "Something went wrong", "error");
+    }
+  }
+}
+</script>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+{% endblock %}

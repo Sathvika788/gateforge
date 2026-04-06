@@ -1,0 +1,146 @@
+{% extends "base_app.html" %}
+{% block title %}Email Reminders — GateForge{% endblock %}
+{% block sidebar %}
+<span class="sidebar-label">Overview</span>
+<a href="/admin"               class="sidebar-item" data-href="/admin"><span class="sidebar-icon">📊</span>Dashboard</a>
+<a href="/admin/students"      class="sidebar-item" data-href="/admin/students"><span class="sidebar-icon">👥</span>Students</a>
+<a href="/admin/results"       class="sidebar-item" data-href="/admin/results"><span class="sidebar-icon">📝</span>Test Results</a>
+<span class="sidebar-label">Management</span>
+<a href="/admin/sme"           class="sidebar-item" data-href="/admin/sme"><span class="sidebar-icon">🧑‍🏫</span>SME Accounts</a>
+<a href="/admin/subscriptions" class="sidebar-item" data-href="/admin/subscriptions"><span class="sidebar-icon">💳</span>Subscriptions</a>
+<a href="/admin/revenue"       class="sidebar-item" data-href="/admin/revenue"><span class="sidebar-icon">💰</span>Revenue</a>
+<span class="sidebar-label">Tools</span>
+<a href="/admin/notifications" class="sidebar-item" data-href="/admin/notifications"><span class="sidebar-icon">🔔</span>Notifications</a>
+<a href="/admin/live-classes"  class="sidebar-item" data-href="/admin/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<a href="/admin/analytics"     class="sidebar-item" data-href="/admin/analytics"><span class="sidebar-icon">📈</span>Analytics</a>
+<a href="/admin/exam-date"     class="sidebar-item" data-href="/admin/exam-date"><span class="sidebar-icon">📅</span>Exam Date</a>
+<a href="/admin/emails"        class="sidebar-item" data-href="/admin/emails"><span class="sidebar-icon">📧</span>Email Reminders</a>
+<span class="sidebar-label">Account</span>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h2>📧 Email Reminders</h2>
+  <p>Send automated progress and reminder emails via AWS SES</p>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;">
+
+  <!-- Weekly Progress -->
+  <div class="card">
+    <div style="font-size:2rem;margin-bottom:12px;">📊</div>
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:8px;">Weekly Progress Emails</h3>
+    <p style="font-size:0.85rem;color:var(--muted2);margin-bottom:20px;line-height:1.65;">
+      Sends each student a personalised email showing their test count, average score, streak, and exam countdown. Best sent every Monday morning.
+    </p>
+    <div id="weekly-result" style="display:none;margin-bottom:14px;padding:10px 14px;border-radius:var(--r-sm);font-size:0.875rem;"></div>
+    <button class="btn-accent btn-full" id="weekly-btn" onclick="sendWeekly()">Send Weekly Progress to All Students</button>
+  </div>
+
+  <!-- Expiry Reminders -->
+  <div class="card">
+    <div style="font-size:2rem;margin-bottom:12px;">⚠️</div>
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:8px;">Subscription Expiry Reminders</h3>
+    <p style="font-size:0.85rem;color:var(--muted2);margin-bottom:20px;line-height:1.65;">
+      Sends a reminder to students whose subscription expires within 7 days. Run this daily to catch everyone in time.
+    </p>
+    <div id="expiry-result" style="display:none;margin-bottom:14px;padding:10px 14px;border-radius:var(--r-sm);font-size:0.875rem;"></div>
+    <button class="btn-accent btn-full" id="expiry-btn" onclick="sendExpiry()">Send Expiry Reminders</button>
+  </div>
+
+  <!-- Test Email -->
+  <div class="card">
+    <div style="font-size:2rem;margin-bottom:12px;">🧪</div>
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:8px;">Test Email</h3>
+    <p style="font-size:0.85rem;color:var(--muted2);margin-bottom:16px;line-height:1.65;">
+      Send a test email to verify AWS SES is configured correctly before running bulk emails.
+    </p>
+    <div class="form-group">
+      <label>Recipient Email</label>
+      <input type="email" id="test-email-to" class="form-control" placeholder="your@email.com">
+    </div>
+    <div id="test-result" style="display:none;margin-bottom:14px;padding:10px 14px;border-radius:var(--r-sm);font-size:0.875rem;"></div>
+    <button class="btn-ghost btn-full" id="test-btn" onclick="sendTest()">Send Test Email</button>
+  </div>
+
+  <!-- SES Setup guide -->
+  <div class="card" style="background:rgba(0,229,160,0.03);border-color:rgba(0,229,160,0.15);">
+    <div style="font-size:2rem;margin-bottom:12px;">📋</div>
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:12px;">SES Setup Checklist</h3>
+    <div style="font-size:0.82rem;color:var(--muted2);line-height:2;">
+      <div>✅ AWS SES_SENDER set in .env</div>
+      <div>✅ Email verified in AWS SES console</div>
+      <div id="ses-status">⏳ Checking SES status...</div>
+      <div style="margin-top:12px;padding:10px;background:var(--surface2);border-radius:var(--r-sm);">
+        <b style="color:var(--text);">For production:</b><br>
+        Request SES production access from AWS console to send to any email (not just verified ones).
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (!Auth.requireRole(["admin","central_admin"])) return;
+  // Pre-fill test email with admin's email
+  const user = Auth.getUser();
+  if (user?.email) document.getElementById("test-email-to").value = user.email;
+});
+
+function showResult(id, msg, ok) {
+  const el = document.getElementById(id);
+  el.style.display    = "block";
+  el.style.background = ok ? "rgba(0,229,160,0.1)" : "rgba(239,68,68,0.1)";
+  el.style.border     = ok ? "1px solid rgba(0,229,160,0.3)" : "1px solid rgba(239,68,68,0.3)";
+  el.style.color      = ok ? "var(--accent)" : "var(--danger)";
+  el.textContent      = msg;
+}
+
+async function sendWeekly() {
+  const btn = document.getElementById("weekly-btn");
+  setLoading(btn, true);
+  try {
+    const res = await API.post("/features/email/weekly-progress", {});
+    showResult("weekly-result", `✓ ${res.message}`, true);
+  } catch(e) {
+    showResult("weekly-result", `✗ ${e.message}`, false);
+  }
+  setLoading(btn, false);
+}
+
+async function sendExpiry() {
+  const btn = document.getElementById("expiry-btn");
+  setLoading(btn, true);
+  try {
+    const res = await API.post("/features/email/expiry-reminders", {});
+    showResult("expiry-result", `✓ ${res.message}`, true);
+  } catch(e) {
+    showResult("expiry-result", `✗ ${e.message}`, false);
+  }
+  setLoading(btn, false);
+}
+
+async function sendTest() {
+  const to  = document.getElementById("test-email-to").value.trim();
+  const btn = document.getElementById("test-btn");
+  if (!to) { toast("Enter an email address","error"); return; }
+  setLoading(btn, true);
+  try {
+    const res = await API.post("/features/email/test-reminder", { to });
+    showResult("test-result", res.ok ? `✓ Test email sent to ${to}` : `✗ ${res.message}`, res.ok);
+    if (res.ok) {
+      document.getElementById("ses-status").textContent = "✅ SES is working!";
+      document.getElementById("ses-status").style.color = "var(--accent)";
+    }
+  } catch(e) {
+    showResult("test-result", `✗ ${e.message}`, false);
+    document.getElementById("ses-status").textContent = "❌ SES not configured — check .env";
+    document.getElementById("ses-status").style.color = "var(--danger)";
+  }
+  setLoading(btn, false);
+}
+</script>
+{% endblock %}

@@ -1,0 +1,421 @@
+{% extends "base_app.html" %}
+{% block title %}Manage Content — GATE LMS{% endblock %}
+
+{% block sidebar %}
+<span class="sidebar-label">Content</span>
+<a href="/sme"           class="sidebar-item" data-href="/sme"><span class="sidebar-icon">📊</span>Overview</a>
+<a href="/sme/content"   class="sidebar-item" data-href="/sme/content"><span class="sidebar-icon">📝</span>Manage Content</a>
+<a href="/sme/questions" class="sidebar-item" data-href="/sme/questions"><span class="sidebar-icon">❓</span>Questions & Tests</a>
+<span class="sidebar-label">Account</span>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+
+{% block content %}
+<div id="loading-screen" style="text-align:center;padding:60px;color:var(--muted2);">
+  <div class="spinner" style="margin:0 auto 16px;width:32px;height:32px;"></div>
+  Loading…
+</div>
+
+<div id="main-ui" style="display:none;">
+  <div class="page-header flex justify-between items-center" style="flex-wrap:wrap;gap:12px;">
+    <div>
+      <h2>Manage Content</h2>
+      <p id="subject-label" style="color:var(--accent);font-size:0.9rem;margin-top:4px;"></p>
+    </div>
+    <button class="btn-accent btn-sm" onclick="showModal('chapter')">+ Add Chapter</button>
+  </div>
+
+  <div style="display:grid;grid-template-columns:300px 1fr;gap:24px;align-items:start;">
+
+    <!-- Content Tree -->
+    <div class="card" style="padding:0;overflow:hidden;">
+      <div style="padding:14px 18px;border-bottom:1px solid var(--border);font-size:0.72rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);">Content Tree</div>
+      <div id="tree" style="padding:8px;max-height:70vh;overflow-y:auto;">
+        <div style="padding:12px;color:var(--muted);font-size:0.875rem;">Loading…</div>
+      </div>
+    </div>
+
+    <!-- Editor Panel -->
+    <div id="editor-panel">
+      <div class="card" style="min-height:300px;display:flex;align-items:center;justify-content:center;color:var(--muted);flex-direction:column;gap:8px;">
+        <div style="font-size:2rem;">📂</div>
+        <div>Select an item from the tree to manage it</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div id="modal-bg" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:2000;display:none;align-items:center;justify-content:center;">
+  <div class="card" style="max-width:480px;width:90%;max-height:90vh;overflow-y:auto;">
+    <h3 id="modal-title" style="font-family:var(--font-head);margin-bottom:20px;"></h3>
+    <div id="modal-body"></div>
+    <div class="flex gap-3 justify-between mt-6">
+      <button class="btn-ghost btn-sm" onclick="closeModal()">Cancel</button>
+      <button class="btn-accent btn-sm" id="modal-save-btn" onclick="modalSave()">Save</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let SUBJECT_ID = null;
+let modalType  = null;
+let modalMeta  = {};
+
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.isLoggedIn()) { window.location.href="/login"; return; }
+  const role = Auth.getRole();
+  if (!["sme","admin","central_admin"].includes(role)) {
+    window.location.href="/dashboard"; return;
+  }
+  try {
+    const user = await API.me();
+    localStorage.setItem("user", JSON.stringify(user));
+    SUBJECT_ID = user.subject_id;
+    document.getElementById("loading-screen").style.display = "none";
+    document.getElementById("main-ui").style.display        = "block";
+    if (!SUBJECT_ID) {
+      document.getElementById("subject-label").textContent = "No subject assigned";
+      document.getElementById("tree").innerHTML =
+        `<div style="padding:12px;color:var(--muted);font-size:0.875rem;">No subject assigned. Contact admin.</div>`;
+      return;
+    }
+    try {
+      const s = await API.get(`/content/subjects/${SUBJECT_ID}`);
+      document.getElementById("subject-label").textContent = `Subject: ${s.name}`;
+    } catch {}
+    await loadTree();
+  } catch(e) { toast(e.message, "error"); }
+});
+
+// ── Tree ──────────────────────────────────────────────────────────
+async function loadTree() {
+  const tree = document.getElementById("tree");
+  tree.innerHTML = `<div style="padding:12px;color:var(--muted);font-size:0.875rem;">Loading…</div>`;
+  try {
+    const chapters = await API.chapters(SUBJECT_ID);
+    if (!chapters.length) {
+      tree.innerHTML = `<div style="padding:12px;color:var(--muted);font-size:0.875rem;">
+        No chapters yet. Click <b>+ Add Chapter</b> above.</div>`;
+      return;
+    }
+    let html = "";
+    for (const ch of chapters) {
+      html += `
+        <div style="margin-bottom:2px;">
+          <div style="display:flex;align-items:center;gap:4px;padding:8px 10px;border-radius:var(--r-sm);cursor:pointer;font-weight:600;font-size:0.875rem;color:var(--muted2);"
+               onmouseenter="this.style.background='var(--surface2)'"
+               onmouseleave="this.style.background=''"
+               onclick="selectChapter('${ch.chapter_id}','${esc(ch.title)}')">
+            <span style="flex:1;">📂 ${ch.title}</span>
+            <span class="badge ${ch.published?'badge-green':'badge-gray'}" style="font-size:0.65rem;">${ch.published?'Live':'Draft'}</span>
+            <button class="btn-icon" style="width:24px;height:24px;font-size:11px;flex-shrink:0;"
+                    onclick="event.stopPropagation();showModal('subchapter',{chapter_id:'${ch.chapter_id}',chapter_title:'${esc(ch.title)}'})">+</button>
+            <button class="btn-icon" style="width:24px;height:24px;font-size:11px;color:var(--danger);flex-shrink:0;"
+                    onclick="event.stopPropagation();deleteChapter('${ch.chapter_id}','${esc(ch.title)}')">✕</button>
+          </div>`;
+      try {
+        const subs = await API.subchapters(SUBJECT_ID, ch.chapter_id);
+        for (const s of subs) {
+          html += `
+          <div style="display:flex;align-items:center;gap:4px;padding:7px 10px 7px 28px;border-radius:var(--r-sm);cursor:pointer;font-size:0.82rem;color:var(--muted2);"
+               onmouseenter="this.style.background='var(--surface2)'"
+               onmouseleave="this.style.background=''"
+               onclick="selectSubchapter('${ch.chapter_id}','${s.sub_id}','${esc(s.title)}','${esc(ch.title)}')">
+            <span style="flex:1;">▸ ${s.title}</span>
+            <span class="badge ${s.published?'badge-green':'badge-gray'}" style="font-size:0.62rem;">${s.published?'Live':'Draft'}</span>
+            <button class="btn-icon" style="width:24px;height:24px;font-size:11px;flex-shrink:0;"
+                    onclick="event.stopPropagation();showModal('topic',{chapter_id:'${ch.chapter_id}',sub_id:'${s.sub_id}',sub_title:'${esc(s.title)}'})">+</button>
+            <button class="btn-icon" style="width:24px;height:24px;font-size:11px;color:var(--danger);flex-shrink:0;"
+                    onclick="event.stopPropagation();deleteSubchapter('${ch.chapter_id}','${s.sub_id}','${esc(s.title)}')">✕</button>
+          </div>`;
+        }
+      } catch {}
+      html += `</div>`;
+    }
+    tree.innerHTML = html;
+  } catch(e) {
+    tree.innerHTML = `<div style="padding:12px;color:var(--danger);font-size:0.875rem;">${e.message}</div>`;
+  }
+}
+
+function esc(s) { return (s||"").replace(/'/g,"\\'").replace(/"/g,"&quot;"); }
+
+// ── Select items ──────────────────────────────────────────────────
+async function selectChapter(chapterId, chapterTitle) {
+  const panel = document.getElementById("editor-panel");
+  panel.innerHTML = `<div class="card">
+    <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+      <div>
+        <h3 style="font-family:var(--font-head);font-size:1.1rem;">${chapterTitle}</h3>
+        <div style="font-size:0.78rem;color:var(--muted);margin-top:2px;">Chapter</div>
+      </div>
+      <div class="flex gap-2 flex-wrap">
+        <button class="btn-ghost btn-sm" onclick="togglePublish('chapter','${chapterId}')">Toggle Publish</button>
+        <button class="btn-ghost btn-sm" onclick="showModal('subchapter',{chapter_id:'${chapterId}',chapter_title:'${esc(chapterTitle)}'})">+ Add Subchapter</button>
+        <button class="btn-danger btn-sm" onclick="deleteChapter('${chapterId}','${esc(chapterTitle)}')">Delete Chapter</button>
+      </div>
+    </div>
+    <div id="sub-list"><div style="color:var(--muted);font-size:0.875rem;">Loading subchapters…</div></div>
+  </div>`;
+  try {
+    const subs = await API.subchapters(SUBJECT_ID, chapterId);
+    document.getElementById("sub-list").innerHTML = subs.length
+      ? subs.map(s => `
+        <div class="flex justify-between items-center" style="padding:12px 0;border-bottom:1px solid var(--border);">
+          <div>
+            <div style="font-weight:500;font-size:0.9rem;">${s.title}</div>
+          </div>
+          <div class="flex gap-2">
+            <span class="badge ${s.published?'badge-green':'badge-gray'}">${s.published?'Live':'Draft'}</span>
+            <button class="btn-ghost btn-sm" onclick="selectSubchapter('${chapterId}','${s.sub_id}','${esc(s.title)}','${esc(chapterTitle)}')">Open</button>
+            <button class="btn-danger btn-sm" onclick="deleteSubchapter('${chapterId}','${s.sub_id}','${esc(s.title)}')">Delete</button>
+          </div>
+        </div>`).join("")
+      : `<div style="color:var(--muted);font-size:0.875rem;">No subchapters yet.</div>`;
+  } catch(e) {
+    document.getElementById("sub-list").innerHTML = `<div style="color:var(--danger);">${e.message}</div>`;
+  }
+}
+
+async function selectSubchapter(chapterId, subId, subTitle, chapterTitle) {
+  const panel = document.getElementById("editor-panel");
+  panel.innerHTML = `<div class="card">
+    <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+      <div>
+        <div style="font-size:0.78rem;color:var(--muted);">${chapterTitle}</div>
+        <h3 style="font-family:var(--font-head);font-size:1.1rem;">${subTitle}</h3>
+      </div>
+      <div class="flex gap-2 flex-wrap">
+        <button class="btn-ghost btn-sm" onclick="togglePublish('subchapter','${subId}','${chapterId}')">Toggle Publish</button>
+        <button class="btn-ghost btn-sm" onclick="showModal('topic',{chapter_id:'${chapterId}',sub_id:'${subId}',sub_title:'${esc(subTitle)}'})">+ Add Topic</button>
+        <button class="btn-danger btn-sm" onclick="deleteSubchapter('${chapterId}','${subId}','${esc(subTitle)}')">Delete Subchapter</button>
+      </div>
+    </div>
+    <div id="topic-list"><div style="color:var(--muted);font-size:0.875rem;">Loading topics…</div></div>
+  </div>`;
+  try {
+    const topics = await API.topics(SUBJECT_ID, chapterId, subId);
+    document.getElementById("topic-list").innerHTML = topics.length
+      ? topics.map(t => `
+        <div class="flex justify-between items-center" style="padding:12px 0;border-bottom:1px solid var(--border);">
+          <div>
+            <div style="font-weight:500;font-size:0.9rem;">${t.title}</div>
+            <div style="font-size:0.75rem;color:var(--muted);">Topic</div>
+          </div>
+          <div class="flex gap-2">
+            <span class="badge ${t.published?'badge-green':'badge-gray'}">${t.published?'Live':'Draft'}</span>
+            <button class="btn-ghost btn-sm" onclick="editTopic('${chapterId}','${subId}','${t.topic_id}','${esc(t.title)}')">Edit</button>
+            <button class="btn-danger btn-sm" onclick="deleteTopic('${chapterId}','${subId}','${t.topic_id}','${esc(t.title)}')">Delete</button>
+          </div>
+        </div>`).join("")
+      : `<div style="color:var(--muted);font-size:0.875rem;">No topics yet. Add one above.</div>`;
+  } catch(e) {
+    document.getElementById("topic-list").innerHTML = `<div style="color:var(--danger);">${e.message}</div>`;
+  }
+}
+
+function editTopic(chapterId, subId, topicId, topicTitle) {
+  const panel = document.getElementById("editor-panel");
+  panel.innerHTML = `<div class="card">
+    <div class="flex justify-between items-center" style="margin-bottom:20px;">
+      <h3 style="font-family:var(--font-head);font-size:1.1rem;">Edit Topic: ${topicTitle}</h3>
+      <div class="flex gap-2">
+        <button class="btn-ghost btn-sm" onclick="publishTopic('${chapterId}','${subId}','${topicId}')">Toggle Publish</button>
+        <button class="btn-danger btn-sm" onclick="deleteTopic('${chapterId}','${subId}','${topicId}','${esc(topicTitle)}')">Delete Topic</button>
+      </div>
+    </div>
+    <div class="form-group"><label>Title</label>
+      <input type="text" id="edit-topic-title" class="form-control" value="${topicTitle}">
+    </div>
+    <div class="form-group"><label>Content</label>
+      <div class="editor-toolbar">
+        <button class="toolbar-btn" onclick="fmt('bold')"><b>B</b></button>
+        <button class="toolbar-btn" onclick="fmt('italic')"><i>I</i></button>
+        <button class="toolbar-btn" onclick="fmt('underline')"><u>U</u></button>
+        <button class="toolbar-btn" onclick="fmt('insertUnorderedList')">• List</button>
+      </div>
+      <div id="topic-editor" class="editor-body" contenteditable="true" style="min-height:200px;">Loading…</div>
+    </div>
+    <div class="flex gap-3 mt-4">
+      <button class="btn-ghost btn-sm" onclick="saveTopic('${chapterId}','${subId}','${topicId}',false)">Save Draft</button>
+      <button class="btn-accent btn-sm" onclick="saveTopic('${chapterId}','${subId}','${topicId}',true)">Save & Publish</button>
+    </div>
+  </div>`;
+
+  // Load existing content
+  API.topic(SUBJECT_ID, chapterId, subId, topicId).then(t => {
+    const ed = document.getElementById("topic-editor");
+    if (ed) ed.innerHTML = t.content_json?.html || "";
+  }).catch(() => {
+    const ed = document.getElementById("topic-editor");
+    if (ed) ed.innerHTML = "";
+  });
+}
+
+function fmt(cmd) { document.execCommand(cmd, false, null); }
+
+async function saveTopic(chapterId, subId, topicId, publish) {
+  const title   = document.getElementById("edit-topic-title")?.value.trim();
+  const content = document.getElementById("topic-editor")?.innerHTML;
+  try {
+    await API.patch(
+      `/content/subjects/${SUBJECT_ID}/chapters/${chapterId}/subchapters/${subId}/topics/${topicId}`,
+      { title, content_json: { html: content }, published: publish, subject_id: SUBJECT_ID }
+    );
+    toast(publish ? "Topic published!" : "Draft saved!", "success");
+    await loadTree();
+  } catch(e) { toast(e.message, "error"); }
+}
+
+async function publishTopic(chapterId, subId, topicId) {
+  try {
+    const t = await API.topic(SUBJECT_ID, chapterId, subId, topicId);
+    await API.patch(
+      `/content/subjects/${SUBJECT_ID}/chapters/${chapterId}/subchapters/${subId}/topics/${topicId}`,
+      { published: !t.published, subject_id: SUBJECT_ID }
+    );
+    toast(`Topic ${!t.published ? "published" : "unpublished"}!`, "success");
+    await loadTree();
+  } catch(e) { toast(e.message, "error"); }
+}
+
+// ── Toggle publish ────────────────────────────────────────────────
+async function togglePublish(type, id, parentId) {
+  try {
+    if (type === "chapter") {
+      const chs = await API.chapters(SUBJECT_ID);
+      const ch  = chs.find(c => c.chapter_id === id);
+      await API.patch(`/content/subjects/${SUBJECT_ID}/chapters/${id}`,
+                      { published: !ch?.published });
+      toast(`Chapter ${!ch?.published ? "published" : "unpublished"}!`, "success");
+    } else if (type === "subchapter") {
+      const subs = await API.subchapters(SUBJECT_ID, parentId);
+      const s    = subs.find(x => x.sub_id === id);
+      await API.patch(
+        `/content/subjects/${SUBJECT_ID}/chapters/${parentId}/subchapters/${id}`,
+        { published: !s?.published }
+      );
+      toast(`Subchapter ${!s?.published ? "published" : "unpublished"}!`, "success");
+    }
+    await loadTree();
+  } catch(e) { toast(e.message, "error"); }
+}
+
+// ── Delete ────────────────────────────────────────────────────────
+async function deleteChapter(chapterId, title) {
+  if (!confirm(`Delete chapter "${title}" and ALL its subchapters and topics? This cannot be undone.`)) return;
+  try {
+    await API.delete(`/content/subjects/${SUBJECT_ID}/chapters/${chapterId}`);
+    toast("Chapter deleted", "success");
+    document.getElementById("editor-panel").innerHTML =
+      `<div class="card" style="min-height:300px;display:flex;align-items:center;justify-content:center;color:var(--muted);">Select an item from the tree</div>`;
+    await loadTree();
+  } catch(e) { toast(e.message, "error"); }
+}
+
+async function deleteSubchapter(chapterId, subId, title) {
+  if (!confirm(`Delete subchapter "${title}" and ALL its topics? This cannot be undone.`)) return;
+  try {
+    await API.delete(`/content/subjects/${SUBJECT_ID}/chapters/${chapterId}/subchapters/${subId}`);
+    toast("Subchapter deleted", "success");
+    await selectChapter(chapterId, "");
+    await loadTree();
+  } catch(e) { toast(e.message, "error"); }
+}
+
+async function deleteTopic(chapterId, subId, topicId, title) {
+  if (!confirm(`Delete topic "${title}"? This cannot be undone.`)) return;
+  try {
+    await API.delete(`/content/subjects/${SUBJECT_ID}/chapters/${chapterId}/subchapters/${subId}/topics/${topicId}`);
+    toast("Topic deleted", "success");
+    await selectSubchapter(chapterId, subId, "", "");
+    await loadTree();
+  } catch(e) { toast(e.message, "error"); }
+}
+
+// ── Modal ─────────────────────────────────────────────────────────
+function showModal(type, meta = {}) {
+  modalType = type; modalMeta = meta;
+  const bg   = document.getElementById("modal-bg");
+  const body = document.getElementById("modal-body");
+  const title= document.getElementById("modal-title");
+  bg.style.display = "flex";
+
+  if (type === "chapter") {
+    title.textContent = "Add Chapter";
+    body.innerHTML = `
+      <div class="form-group"><label>Chapter Title</label>
+        <input type="text" id="m-title" class="form-control" placeholder="e.g. Network Theorems">
+      </div>
+      <div class="form-group"><label>Order (1, 2, 3…)</label>
+        <input type="number" id="m-order" class="form-control" value="1" min="1">
+      </div>`;
+  } else if (type === "subchapter") {
+    title.textContent = `Add Subchapter to "${meta.chapter_title || "Chapter"}"`;
+    body.innerHTML = `
+      <div class="form-group"><label>Subchapter Title</label>
+        <input type="text" id="m-title" class="form-control" placeholder="e.g. Thevenin's Theorem">
+      </div>
+      <div class="form-group"><label>Order</label>
+        <input type="number" id="m-order" class="form-control" value="1" min="1">
+      </div>`;
+  } else if (type === "topic") {
+    title.textContent = `Add Topic to "${meta.sub_title || "Subchapter"}"`;
+    body.innerHTML = `
+      <div class="form-group"><label>Topic Title</label>
+        <input type="text" id="m-title" class="form-control" placeholder="e.g. Thevenin's Theorem Explained">
+      </div>
+      <div class="form-group"><label>Content (optional — you can edit later)</label>
+        <textarea id="m-content" class="form-control" rows="4" placeholder="Enter topic content…"></textarea>
+      </div>
+      <div class="form-group"><label>Order</label>
+        <input type="number" id="m-order" class="form-control" value="1" min="1">
+      </div>`;
+  }
+  setTimeout(() => document.getElementById("m-title")?.focus(), 100);
+}
+
+function closeModal() {
+  document.getElementById("modal-bg").style.display = "none";
+  modalType = null; modalMeta = {};
+}
+
+async function modalSave() {
+  const title   = document.getElementById("m-title")?.value.trim();
+  const order   = parseInt(document.getElementById("m-order")?.value) || 0;
+  const content = document.getElementById("m-content")?.value || "";
+  const btn     = document.getElementById("modal-save-btn");
+
+  if (!title) { toast("Title is required", "error"); return; }
+  setLoading(btn, true);
+
+  try {
+    if (modalType === "chapter") {
+      await API.createChapter(SUBJECT_ID,
+        { title, order_index: order, subject_id: SUBJECT_ID });
+      toast("Chapter added!", "success");
+    } else if (modalType === "subchapter") {
+      await API.createSubchapter(SUBJECT_ID, modalMeta.chapter_id,
+        { title, order_index: order, subject_id: SUBJECT_ID });
+      toast("Subchapter added!", "success");
+    } else if (modalType === "topic") {
+      await API.createTopic(SUBJECT_ID, modalMeta.chapter_id, modalMeta.sub_id,
+        { title, order_index: order,
+          content_json: { html: content }, subject_id: SUBJECT_ID });
+      toast("Topic added!", "success");
+    }
+    closeModal();
+    await loadTree();
+  } catch(e) { toast(e.message, "error"); }
+  setLoading(btn, false);
+}
+
+// Close modal on background click
+document.getElementById("modal-bg")?.addEventListener("click", function(e) {
+  if (e.target === this) closeModal();
+});
+</script>
+{% endblock %}

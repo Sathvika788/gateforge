@@ -1,0 +1,75 @@
+{% extends "base_app.html" %}
+{% block title %}Forum Post — GateForge{% endblock %}
+{% block sidebar %}
+<span class="sidebar-label">Learning</span>
+<a href="/dashboard" class="sidebar-item" data-href="/dashboard"><span class="sidebar-icon">🏠</span>Dashboard</a>
+<a href="/forum" class="sidebar-item" data-href="/forum"><span class="sidebar-icon">💬</span>Forum</a>
+<a href="/courses" class="sidebar-item" data-href="/courses"><span class="sidebar-icon">📚</span>My Courses</a>
+<a href="/leaderboard" class="sidebar-item" data-href="/leaderboard"><span class="sidebar-icon">🏆</span>Leaderboard</a>
+<span class="sidebar-label">Account</span>
+<a href="/profile" class="sidebar-item" data-href="/profile"><span class="sidebar-icon">👤</span>Profile</a>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+{% block content %}
+<div style="margin-bottom:16px;"><a href="/forum" style="color:var(--accent);font-size:0.875rem;">← Back to Forum</a></div>
+<div id="post-wrap"><div style="color:var(--muted);padding:40px;text-align:center;">Loading...</div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+const POST_ID = "{{ post_id }}";
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  await loadPost();
+});
+async function loadPost() {
+  try {
+    const data    = await API.get(`/features/forum/posts/${POST_ID}`);
+    const post    = data.post;
+    const replies = data.replies || [];
+    const role    = Auth.getRole();
+    const wrap    = document.getElementById("post-wrap");
+    wrap.innerHTML = `
+      <div class="card mb-6">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+          ${post.solved?'<span class="badge badge-green">✓ Solved</span>':'<span class="badge badge-gray">Open</span>'}
+          ${role==="sme"||role==="admin"||role==="central_admin" ? `<button class="btn-ghost btn-sm" onclick="markSolved()">Mark Solved</button>` : ""}
+        </div>
+        <h2 style="font-family:var(--font-head);font-size:1.3rem;margin-bottom:8px;">${post.title}</h2>
+        <div style="font-size:0.875rem;color:var(--muted2);line-height:1.7;margin-bottom:12px;">${post.content}</div>
+        <div style="font-size:0.75rem;color:var(--muted);">Asked by ${post.author_name} · ${new Date(post.created_at).toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"})}</div>
+      </div>
+      <div style="font-family:var(--font-head);font-size:1rem;font-weight:700;margin-bottom:16px;">${replies.length} Replies</div>
+      ${replies.map(r=>`
+        <div class="card mb-4" style="${r.is_solution?'border-color:rgba(0,229,160,0.4);background:rgba(0,229,160,0.04);':''}">
+          ${r.is_solution?'<span class="badge badge-green" style="margin-bottom:8px;">✓ Best Answer</span>':''}
+          <div style="font-size:0.875rem;color:var(--muted2);line-height:1.7;">${r.content}</div>
+          <div style="font-size:0.75rem;color:var(--muted);margin-top:10px;">${r.author_name} (${r.author_role}) · ${new Date(r.created_at).toLocaleDateString("en-IN",{day:"numeric",month:"short"})}</div>
+        </div>`).join("")}
+      <div class="card mt-6">
+        <h3 style="font-family:var(--font-head);font-size:1rem;margin-bottom:14px;">Add a Reply</h3>
+        <div class="form-group"><textarea id="reply-content" class="form-control" rows="3" placeholder="Write your answer or comment..."></textarea></div>
+        <button class="btn-accent btn-sm" id="reply-btn" onclick="addReply()">Post Reply</button>
+      </div>`;
+  } catch(e) { toast(e.message,"error"); }
+}
+async function addReply() {
+  const content = document.getElementById("reply-content").value.trim();
+  const btn     = document.getElementById("reply-btn");
+  if (!content) { toast("Write a reply first","error"); return; }
+  setLoading(btn, true);
+  try {
+    await API.post(`/features/forum/posts/${POST_ID}/replies`, { content });
+    toast("Reply posted!","success");
+    await loadPost();
+  } catch(e) { toast(e.message,"error"); }
+  setLoading(btn, false);
+}
+async function markSolved() {
+  try {
+    await API.post(`/features/forum/posts/${POST_ID}/solve`, {});
+    toast("Marked as solved!","success");
+    await loadPost();
+  } catch(e) { toast(e.message,"error"); }
+}
+</script>
+{% endblock %}

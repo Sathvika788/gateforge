@@ -1,0 +1,52 @@
+{% extends "base_app.html" %}
+{% block title %}SME Portal — GATE LMS{% endblock %}
+
+{% block sidebar %}
+<span class="sidebar-label">Content</span>
+<a href="/sme"           class="sidebar-item" data-href="/sme"><span class="sidebar-icon">📊</span>Overview</a>
+<a href="/sme/content"   class="sidebar-item" data-href="/sme/content"><span class="sidebar-icon">📝</span>Manage Content</a>
+<a href="/sme/questions" class="sidebar-item" data-href="/sme/questions"><span class="sidebar-icon">❓</span>Questions</a>
+<span class="sidebar-label">Account</span>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>SME Portal</h2>
+  <p id="sme-subject-label">Loading your subject…</p>
+</div>
+<div class="grid-3 mb-8" id="sme-metrics">
+  <div class="metric-card"><div class="metric-icon" style="background:rgba(0,229,160,0.1);">📖</div><div class="metric-label">Chapters</div><div class="metric-value" id="m-chapters">—</div></div>
+  <div class="metric-card"><div class="metric-icon" style="background:rgba(124,58,237,0.1);">📑</div><div class="metric-label">Topics</div><div class="metric-value" id="m-topics">—</div></div>
+  <div class="metric-card"><div class="metric-icon" style="background:rgba(245,158,11,0.1);">✅</div><div class="metric-label">Published</div><div class="metric-value" id="m-published">—</div></div>
+</div>
+<div class="card">
+  <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:16px;">Quick Actions</h3>
+  <div class="flex gap-3 flex-wrap">
+    <a href="/sme/content" class="btn-accent">Manage Content →</a>
+    <a href="/sme/questions" class="btn-ghost">Add Questions →</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (!Auth.requireRole(["sme"])) return;
+  const user = Auth.getUser();
+  try {
+    if (user.subject_id) {
+      const subj = await API.get(`/content/subjects/${user.subject_id}`);
+      $("sme-subject-label").textContent = `Your subject: ${subj.name}`;
+      const chapters = await API.chapters(user.subject_id);
+      $("m-chapters").textContent  = chapters.length;
+      $("m-published").textContent = chapters.filter(c=>c.published).length;
+      $("m-topics").textContent    = "—";
+    } else {
+      $("sme-subject-label").textContent = "No subject assigned. Contact your admin.";
+    }
+  } catch(e) { toast(e.message,"error"); }
+});
+</script>
+{% endblock %}

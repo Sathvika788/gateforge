@@ -1,0 +1,98 @@
+{% extends "base_app.html" %}
+{% block title %}Bulk Import — GateForge{% endblock %}
+{% block sidebar %}
+<span class="sidebar-label">Content</span>
+<a href="/sme" class="sidebar-item" data-href="/sme"><span class="sidebar-icon">📊</span>Overview</a>
+<a href="/sme/content" class="sidebar-item" data-href="/sme/content"><span class="sidebar-icon">📝</span>Manage Content</a>
+<a href="/sme/questions" class="sidebar-item" data-href="/sme/questions"><span class="sidebar-icon">❓</span>Questions & Tests</a>
+<a href="/sme/bulk-import" class="sidebar-item" data-href="/sme/bulk-import"><span class="sidebar-icon">📥</span>Bulk Import</a>
+<span class="sidebar-label">Account</span>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+{% block content %}
+<div class="page-header"><h2>📥 Bulk Import Questions</h2><p>Import multiple questions at once via JSON</p></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start;">
+  <div class="card">
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:6px;">Import Questions</h3>
+    <p style="font-size:0.82rem;color:var(--muted2);margin-bottom:20px;">Paste your JSON array of questions below. Select the test to import into.</p>
+    <div class="form-group">
+      <label>Test ID</label>
+      <input type="text" id="import-test-id" class="form-control" placeholder="Paste test ID here">
+      <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">Get the test ID from Questions & Tests page</div>
+    </div>
+    <div class="form-group">
+      <label>Questions JSON</label>
+      <textarea id="import-json" class="form-control" rows="16" style="font-family:var(--font-mono);font-size:12px;" placeholder='[
+  {
+    "question_text": "What is O(log n)?",
+    "q_type": "single",
+    "options": [
+      {"label":"A","text":"Linear time"},
+      {"label":"B","text":"Logarithmic time"},
+      {"label":"C","text":"Quadratic time"},
+      {"label":"D","text":"Constant time"}
+    ],
+    "correct_indices": [1],
+    "positive_marks": 3,
+    "negative_marks": 1
+  }
+]'></textarea>
+    </div>
+    <button class="btn-accent btn-full" id="import-btn" onclick="importQuestions()">Import Questions</button>
+    <div id="import-result" style="display:none;margin-top:14px;padding:12px;border-radius:var(--r-sm);font-size:0.875rem;"></div>
+  </div>
+  <div class="card" style="background:var(--surface2);">
+    <h3 style="font-family:var(--font-head);font-size:1rem;margin-bottom:14px;">JSON Format Guide</h3>
+    <div style="font-size:0.8rem;color:var(--muted2);line-height:1.8;">
+      <div style="margin-bottom:12px;">Each question needs these fields:</div>
+      <div style="font-family:var(--font-mono);font-size:11px;background:var(--bg);padding:12px;border-radius:var(--r-sm);line-height:1.8;">
+        <div style="color:var(--accent);">question_text</div> — The question string<br>
+        <div style="color:var(--accent);">q_type</div> — "single" or "multi"<br>
+        <div style="color:var(--accent);">options</div> — Array of {label, text}<br>
+        <div style="color:var(--accent);">correct_indices</div> — [0] = A, [1] = B...<br>
+        <div style="color:var(--accent);">positive_marks</div> — e.g. 3<br>
+        <div style="color:var(--accent);">negative_marks</div> — e.g. 1
+      </div>
+      <div style="margin-top:14px;padding:10px;background:rgba(0,229,160,0.06);border-radius:var(--r-sm);">
+        <div style="font-weight:600;margin-bottom:4px;">Tips</div>
+        <div>• You can import 100+ questions at once</div>
+        <div>• Validate JSON at jsonlint.com first</div>
+        <div>• Each import adds to existing questions</div>
+        <div>• Questions won't be duplicated</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  if (!Auth.isLoggedIn()) { window.location.href="/login"; return; }
+  if (!["sme","admin","central_admin"].includes(Auth.getRole())) { window.location.href="/dashboard"; return; }
+});
+async function importQuestions() {
+  const testId = document.getElementById("import-test-id").value.trim();
+  const json   = document.getElementById("import-json").value.trim();
+  const btn    = document.getElementById("import-btn");
+  const result = document.getElementById("import-result");
+  result.style.display = "none";
+  if (!testId) { toast("Enter a Test ID","error"); return; }
+  if (!json)   { toast("Paste your JSON","error"); return; }
+  let questions;
+  try { questions = JSON.parse(json); }
+  catch(e) { toast("Invalid JSON: " + e.message,"error"); return; }
+  if (!Array.isArray(questions)) { toast("JSON must be an array [ ... ]","error"); return; }
+  setLoading(btn, true);
+  try {
+    const res = await API.post(`/features/bulk-import/questions/${testId}`, { questions });
+    result.style.display = "block";
+    result.style.background = res.errors?.length ? "rgba(245,158,11,0.1)" : "rgba(0,229,160,0.1)";
+    result.style.border = res.errors?.length ? "1px solid rgba(245,158,11,0.3)" : "1px solid rgba(0,229,160,0.3)";
+    result.style.color  = res.errors?.length ? "var(--accent3)" : "var(--accent)";
+    result.innerHTML = `<b>${res.added} questions imported successfully.</b>${res.errors?.length ? `<br>${res.errors.length} errors: ${res.errors.map(e=>`Row ${e.row}: ${e.error}`).join(", ")}` : ""}`;
+    if (res.added > 0) document.getElementById("import-json").value = "";
+  } catch(e) { toast(e.message,"error"); }
+  setLoading(btn, false);
+}
+</script>
+{% endblock %}

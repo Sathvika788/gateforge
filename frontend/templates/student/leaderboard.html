@@ -1,0 +1,53 @@
+{% extends "base_app.html" %}
+{% block title %}Leaderboard — GateForge{% endblock %}
+{% block sidebar %}
+<span class="sidebar-label">Learning</span>
+<a href="/dashboard"    class="sidebar-item" data-href="/dashboard"><span class="sidebar-icon">🏠</span>Dashboard</a>
+<a href="/courses"      class="sidebar-item" data-href="/courses"><span class="sidebar-icon">📚</span>My Courses</a>
+<a href="/my-tests"     class="sidebar-item" data-href="/my-tests"><span class="sidebar-icon">📝</span>My Tests</a>
+<a href="/leaderboard"  class="sidebar-item" data-href="/leaderboard"><span class="sidebar-icon">🏆</span>Leaderboard</a>
+<a href="/forum"        class="sidebar-item" data-href="/forum"><span class="sidebar-icon">💬</span>Forum</a>
+<span class="sidebar-label">Account</span>
+<a href="/profile"      class="sidebar-item" data-href="/profile"><span class="sidebar-icon">👤</span>Profile</a>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+{% block content %}
+<div class="page-header"><h2>🏆 Leaderboard</h2><p>Top performers across all subjects.</p></div>
+<div class="card" style="padding:0;overflow:hidden;">
+  <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+    <div style="font-family:var(--font-head);font-weight:700;">Rankings</div>
+    <span id="lb-count" class="badge badge-gray">—</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Rank</th><th>Student</th><th>Tests Taken</th><th>Best Score</th><th>Avg Score</th></tr></thead>
+      <tbody id="lb-body"><tr><td colspan="5" style="color:var(--muted);">Loading…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  const me = Auth.getUser();
+  try {
+    const board = await API.get("/features/leaderboard");
+    $("lb-count").textContent = board.length + " students";
+    $("lb-body").innerHTML = board.map(b => {
+      const isMe = b.user_id === me?.user_id;
+      const medal = b.rank===1?"🥇":b.rank===2?"🥈":b.rank===3?"🥉":b.rank;
+      return `<tr style="${isMe?'background:rgba(0,229,160,0.06);':''}">
+        <td style="font-size:1.1rem;text-align:center;">${medal}</td>
+        <td style="font-weight:${isMe?'700':'500'};">
+          ${b.name} ${isMe?'<span class="badge badge-green" style="font-size:0.65rem;">You</span>':''}
+        </td>
+        <td style="color:var(--muted2);">${b.tests_taken}</td>
+        <td style="color:var(--accent);font-weight:600;">${b.best_score}</td>
+        <td style="color:var(--muted2);">${b.avg_score}</td>
+      </tr>`;
+    }).join("");
+  } catch(e) { toast(e.message,"error"); }
+});
+</script>
+{% endblock %}

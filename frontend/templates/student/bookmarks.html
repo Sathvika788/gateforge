@@ -1,0 +1,55 @@
+{% extends "base_app.html" %}
+{% block title %}Bookmarks — GateForge{% endblock %}
+{% block sidebar %}
+<span class="sidebar-label">Learning</span>
+<a href="/dashboard"   class="sidebar-item" data-href="/dashboard"><span class="sidebar-icon">🏠</span>Dashboard</a>
+<a href="/courses"     class="sidebar-item" data-href="/courses"><span class="sidebar-icon">📚</span>My Courses</a>
+<a href="/my-tests"    class="sidebar-item" data-href="/my-tests"><span class="sidebar-icon">📝</span>My Tests</a>
+<a href="/leaderboard" class="sidebar-item" data-href="/leaderboard"><span class="sidebar-icon">🏆</span>Leaderboard</a>
+<a href="/forum"       class="sidebar-item" data-href="/forum"><span class="sidebar-icon">💬</span>Forum</a>
+<span class="sidebar-label">Account</span>
+<a href="/profile"     class="sidebar-item" data-href="/profile"><span class="sidebar-icon">👤</span>Profile</a>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+{% block content %}
+<div class="page-header"><h2>🔖 Bookmarks</h2><p>Topics you saved for later.</p></div>
+<div id="bm-list"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  try {
+    const bms = await API.get("/features/bookmarks");
+    const el  = $("bm-list");
+    if (!bms.length) {
+      el.innerHTML = `<div class="card" style="text-align:center;padding:48px;color:var(--muted);">
+        <div style="font-size:2.5rem;margin-bottom:12px;">🔖</div>
+        No bookmarks yet. Open a topic and click Bookmark to save it here.</div>`; return;
+    }
+    el.innerHTML = bms.map(b => `
+      <div class="card mb-3 flex justify-between items-center" style="flex-wrap:wrap;gap:12px;">
+        <div>
+          <div style="font-weight:600;">${b.title || b.topic_id}</div>
+          <div style="font-size:0.78rem;color:var(--muted2);">
+            Saved ${new Date(b.bookmarked_at).toLocaleDateString("en-IN")}
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <a href="/topic/${b.topic_id}" class="btn-accent btn-sm">Open Topic</a>
+          <button class="btn-danger btn-sm" onclick="removeBookmark('${b.topic_id}', this)">Remove</button>
+        </div>
+      </div>`).join("");
+  } catch(e) { toast(e.message,"error"); }
+});
+
+async function removeBookmark(tid, btn) {
+  setLoading(btn, true);
+  try {
+    await API.delete(`/features/bookmarks/${tid}`);
+    btn.closest(".card").remove();
+    toast("Bookmark removed","success");
+  } catch(e) { toast(e.message,"error"); setLoading(btn,false); }
+}
+</script>
+{% endblock %}

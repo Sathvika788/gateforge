@@ -1,0 +1,280 @@
+{% extends "base_app.html" %}
+{% block title %}Topic — GateForge{% endblock %}
+
+{% block sidebar %}
+<span class="sidebar-label">Learning</span>
+<a href="/dashboard"    class="sidebar-item" data-href="/dashboard"><span class="sidebar-icon">🏠</span>Dashboard</a>
+<a href="/courses"      class="sidebar-item" data-href="/courses"><span class="sidebar-icon">📚</span>My Courses</a>
+<a href="/my-tests"     class="sidebar-item" data-href="/my-tests"><span class="sidebar-icon">📝</span>My Tests</a>
+<a href="/leaderboard"  class="sidebar-item" data-href="/leaderboard"><span class="sidebar-icon">🏆</span>Leaderboard</a>
+<a href="/forum"        class="sidebar-item" data-href="/forum"><span class="sidebar-icon">💬</span>Forum</a>
+<a href="/live-classes" class="sidebar-item" data-href="/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<span class="sidebar-label">Tools</span>
+<a href="/bookmarks"    class="sidebar-item" data-href="/bookmarks"><span class="sidebar-icon">🔖</span>Bookmarks</a>
+<a href="/notes"        class="sidebar-item" data-href="/notes"><span class="sidebar-icon">📓</span>My Notes</a>
+<a href="/certificates" class="sidebar-item" data-href="/certificates"><span class="sidebar-icon">🎓</span>Certificates</a>
+<span class="sidebar-label">Account</span>
+<a href="/profile"      class="sidebar-item" data-href="/profile"><span class="sidebar-icon">👤</span>Profile</a>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+
+{% block content %}
+<div style="margin-bottom:16px;">
+  <a id="back-link" href="/courses" style="color:var(--accent);font-size:0.875rem;">← Back to Courses</a>
+</div>
+
+<div id="loading" style="color:var(--muted);padding:40px;text-align:center;">Loading topic…</div>
+
+<div id="topic-ui" style="display:none;">
+  <!-- Header -->
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px;">
+    <div style="flex:1;">
+      <h2 id="topic-title" style="font-family:var(--font-head);font-size:1.5rem;font-weight:800;margin-bottom:4px;"></h2>
+      <div id="topic-meta" style="font-size:0.82rem;color:var(--muted2);"></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <!-- Bookmark button -->
+      <button id="bookmark-btn" class="btn-ghost btn-sm" onclick="toggleBookmark()">🔖 Bookmark</button>
+      <!-- Mark complete -->
+      <button id="complete-btn" class="btn-ghost btn-sm" onclick="markComplete()">✅ Mark Complete</button>
+    </div>
+  </div>
+
+  <!-- Progress bar for video -->
+  <div id="video-progress-wrap" style="display:none;margin-bottom:16px;">
+    <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Video progress</div>
+    <div style="height:4px;background:var(--surface2);border-radius:2px;overflow:hidden;">
+      <div id="vid-prog-bar" style="height:100%;background:var(--accent);border-radius:2px;width:0%;transition:width 0.5s;"></div>
+    </div>
+    <div id="vid-prog-pct" style="font-size:0.72rem;color:var(--muted);margin-top:2px;"></div>
+  </div>
+
+  <!-- Content -->
+  <div class="card mb-6">
+    <div id="topic-content" style="line-height:1.9;font-size:0.95rem;color:var(--muted2);"></div>
+
+    <!-- Video player -->
+    <div id="video-wrap" style="display:none;margin-top:20px;">
+      <video id="topic-video" controls style="width:100%;border-radius:var(--r);max-height:480px;background:#000;"
+             ontimeupdate="onVideoProgress(this)"
+             onended="onVideoEnded()">
+      </video>
+    </div>
+  </div>
+
+  <!-- Notes section -->
+  <div class="card mb-6">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+      <h3 style="font-family:var(--font-head);font-size:1rem;font-weight:700;">📓 My Notes</h3>
+      <button class="btn-ghost btn-sm" onclick="saveNote()">Save Note</button>
+    </div>
+    <textarea id="note-area" class="form-control" rows="4"
+              placeholder="Write your notes for this topic here... They are saved per topic and accessible from /notes"></textarea>
+    <div id="note-saved" style="display:none;font-size:0.75rem;color:var(--accent);margin-top:6px;">✓ Note saved</div>
+  </div>
+
+  <!-- Related tests -->
+  <div id="tests-section" style="display:none;" class="card mb-6">
+    <h3 style="font-family:var(--font-head);font-size:1rem;font-weight:700;margin-bottom:14px;">📝 Tests for this section</h3>
+    <div id="tests-list"></div>
+  </div>
+
+  <!-- Ask doubt -->
+  <div class="card" style="background:rgba(0,229,160,0.03);border-color:rgba(0,229,160,0.15);">
+    <div style="display:flex;align-items:center;justify-content:space-between;">
+      <div>
+        <div style="font-weight:600;font-size:0.9rem;margin-bottom:2px;">Have a doubt?</div>
+        <div style="font-size:0.8rem;color:var(--muted2);">Ask in the forum and get answers from peers and instructors</div>
+      </div>
+      <a id="ask-doubt-link" href="/forum" class="btn-ghost btn-sm">Ask Doubt →</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const TOPIC_ID = "{{ topic_id }}";
+const params   = new URLSearchParams(location.search);
+const SID      = params.get("sid")  || "";
+const CID      = params.get("cid")  || "";
+const SUB      = params.get("sub")  || "";
+let   IS_BOOKMARKED = false;
+let   IS_COMPLETE   = false;
+let   videoSaveTimer = null;
+
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+
+  // Set back link
+  if (SID) document.getElementById("back-link").href = `/courses?subject=${SID}`;
+
+  try {
+    const t = await API.topic(SID, CID, SUB, TOPIC_ID);
+
+    document.getElementById("loading").style.display  = "none";
+    document.getElementById("topic-ui").style.display = "block";
+    document.getElementById("topic-title").textContent = t.title || "Topic";
+    document.getElementById("topic-meta").textContent  = t.published ? "Published" : "Draft";
+
+    // Render content
+    const contentEl = document.getElementById("topic-content");
+    if (t.content_json?.html) {
+      contentEl.innerHTML = t.content_json.html;
+    } else {
+      contentEl.innerHTML = `<div style="color:var(--muted);">No content yet for this topic.</div>`;
+    }
+
+    // Video
+    if (t.media?.length) {
+      const video = t.media.find(m => m.type === "video" || m.url?.includes(".mp4"));
+      if (video) {
+        document.getElementById("video-wrap").style.display        = "block";
+        document.getElementById("video-progress-wrap").style.display = "block";
+        const vid = document.getElementById("topic-video");
+        vid.src   = video.url || "";
+        // Restore position
+        try {
+          const vp = await API.get(`/features/video-progress/${TOPIC_ID}`);
+          if (vp.position > 5) vid.currentTime = vp.position;
+          updateVideoBar(vp.percentage || 0);
+        } catch {}
+      }
+    }
+
+    // Load bookmark status
+    try {
+      const bms = await API.get("/features/bookmarks");
+      IS_BOOKMARKED = bms.some(b => b.topic_id === TOPIC_ID);
+      updateBookmarkBtn();
+    } catch {}
+
+    // Load progress status
+    try {
+      const prog = await API.get(`/features/progress/${SID}`);
+      IS_COMPLETE = prog.completed_topics?.includes(TOPIC_ID);
+      updateCompleteBtn();
+    } catch {}
+
+    // Load existing note
+    try {
+      const note = await API.get(`/features/notes/${TOPIC_ID}`);
+      if (note.content) document.getElementById("note-area").value = note.content;
+    } catch {}
+
+    // Load tests for this subchapter
+    if (SUB) {
+      try {
+        const tests = await API.get(`/tests/by-reference/${SUB}`).catch(() => []);
+        const published = tests.filter(t => t.published);
+        if (published.length) {
+          document.getElementById("tests-section").style.display = "block";
+          document.getElementById("tests-list").innerHTML = published.map(t => `
+            <a href="/test/${t.test_id}" class="test-item" style="display:flex;text-decoration:none;margin-bottom:8px;">
+              <div class="test-item-icon" style="background:rgba(124,58,237,0.1);">📝</div>
+              <div class="test-item-info">
+                <div class="test-item-title">${t.title}</div>
+                <div class="test-item-meta">${t.duration_minutes} min · ${t.test_type}</div>
+              </div>
+              <span style="color:var(--accent);font-size:0.82rem;align-self:center;">Take test →</span>
+            </a>`).join("");
+        }
+      } catch {}
+    }
+
+    // Ask doubt link with topic context
+    document.getElementById("ask-doubt-link").href =
+      `/forum?new=1&title=Doubt+on+${encodeURIComponent(t.title || "topic")}`;
+
+  } catch(e) {
+    document.getElementById("loading").innerHTML =
+      `<div style="color:var(--danger);">${e.message || "Failed to load topic"}</div>`;
+  }
+});
+
+// ── Bookmark ──────────────────────────────────────────────────────
+function updateBookmarkBtn() {
+  const btn = document.getElementById("bookmark-btn");
+  btn.textContent = IS_BOOKMARKED ? "🔖 Bookmarked" : "🔖 Bookmark";
+  btn.style.color = IS_BOOKMARKED ? "var(--accent)" : "";
+}
+
+async function toggleBookmark() {
+  try {
+    if (IS_BOOKMARKED) {
+      await API.delete(`/features/bookmarks/${TOPIC_ID}`);
+      IS_BOOKMARKED = false;
+      toast("Bookmark removed", "info");
+    } else {
+      const title = document.getElementById("topic-title").textContent;
+      await API.post("/features/bookmarks", {
+        topic_id: TOPIC_ID, title, subject_id: SID, chapter_id: CID, sub_id: SUB
+      });
+      IS_BOOKMARKED = true;
+      toast("Bookmarked!", "success");
+    }
+    updateBookmarkBtn();
+  } catch(e) { toast(e.message, "error"); }
+}
+
+// ── Mark Complete ─────────────────────────────────────────────────
+function updateCompleteBtn() {
+  const btn = document.getElementById("complete-btn");
+  btn.textContent = IS_COMPLETE ? "✅ Completed" : "✅ Mark Complete";
+  btn.style.color  = IS_COMPLETE ? "var(--accent)" : "";
+}
+
+async function markComplete() {
+  if (IS_COMPLETE) return;
+  try {
+    await API.post("/features/progress/complete", {
+      topic_id: TOPIC_ID, subject_id: SID, chapter_id: CID, sub_id: SUB
+    });
+    IS_COMPLETE = true;
+    updateCompleteBtn();
+    toast("Topic marked as complete! 🎉", "success");
+  } catch(e) { toast(e.message, "error"); }
+}
+
+// ── Notes ─────────────────────────────────────────────────────────
+async function saveNote() {
+  const content = document.getElementById("note-area").value.trim();
+  try {
+    await API.post("/features/notes", { topic_id: TOPIC_ID, content });
+    const saved = document.getElementById("note-saved");
+    saved.style.display = "block";
+    setTimeout(() => saved.style.display = "none", 2000);
+  } catch(e) { toast(e.message, "error"); }
+}
+
+// Auto-save note after typing stops
+document.getElementById("note-area")?.addEventListener("input", () => {
+  clearTimeout(window._noteSaveTimer);
+  window._noteSaveTimer = setTimeout(saveNote, 2000);
+});
+
+// ── Video Progress ────────────────────────────────────────────────
+function updateVideoBar(pct) {
+  document.getElementById("vid-prog-bar").style.width = `${Math.min(pct,100)}%`;
+  document.getElementById("vid-prog-pct").textContent = `${pct}% watched`;
+}
+
+function onVideoProgress(vid) {
+  const pct = vid.duration ? Math.round(vid.currentTime / vid.duration * 100) : 0;
+  updateVideoBar(pct);
+  clearTimeout(videoSaveTimer);
+  videoSaveTimer = setTimeout(() => {
+    API.post("/features/video-progress", {
+      topic_id: TOPIC_ID,
+      position: Math.round(vid.currentTime),
+      duration: Math.round(vid.duration || 0)
+    }).catch(() => {});
+  }, 3000);
+}
+
+function onVideoEnded() {
+  updateVideoBar(100);
+  if (!IS_COMPLETE) markComplete();
+}
+</script>
+{% endblock %}

@@ -1,0 +1,155 @@
+{% extends "base_app.html" %}
+{% block title %}Results — GATE LMS{% endblock %}
+{% block sidebar %}
+<span class="sidebar-label">Learning</span>
+<a href="/dashboard"    class="sidebar-item" data-href="/dashboard"><span class="sidebar-icon">🏠</span>Dashboard</a>
+<a href="/courses"      class="sidebar-item" data-href="/courses"><span class="sidebar-icon">📚</span>My Courses</a>
+<a href="/my-tests"     class="sidebar-item" data-href="/my-tests"><span class="sidebar-icon">📝</span>My Tests</a>
+<a href="/leaderboard"  class="sidebar-item" data-href="/leaderboard"><span class="sidebar-icon">🏆</span>Leaderboard</a>
+<a href="/forum"        class="sidebar-item" data-href="/forum"><span class="sidebar-icon">💬</span>Forum</a>
+<a href="/live-classes" class="sidebar-item" data-href="/live-classes"><span class="sidebar-icon">🎥</span>Live Classes</a>
+<span class="sidebar-label">Tools</span>
+<a href="/bookmarks"    class="sidebar-item" data-href="/bookmarks"><span class="sidebar-icon">🔖</span>Bookmarks</a>
+<a href="/notes"        class="sidebar-item" data-href="/notes"><span class="sidebar-icon">📓</span>My Notes</a>
+<a href="/certificates" class="sidebar-item" data-href="/certificates"><span class="sidebar-icon">🎓</span>Certificates</a>
+<span class="sidebar-label">Account</span>
+<a href="/profile"      class="sidebar-item" data-href="/profile"><span class="sidebar-icon">👤</span>Profile</a>
+<a class="sidebar-item" onclick="logout()" style="cursor:pointer;"><span class="sidebar-icon">🚪</span>Logout</a>
+{% endblock %}
+
+{% block content %}
+<div id="loading" style="text-align:center;padding:80px 0;color:var(--muted);">Loading results…</div>
+
+<div id="results-ui" class="hidden container-sm">
+  <div style="margin-bottom:12px;">
+    <a href="/my-tests" style="color:var(--muted2);font-size:0.875rem;">← All Tests</a>
+  </div>
+  <div style="text-align:center;margin-bottom:44px;">
+    <h1 style="font-size:2.5rem;margin-bottom:8px;">Test Complete!</h1>
+    <div id="test-title-result" style="color:var(--muted2);font-size:0.95rem;"></div>
+  </div>
+
+  <!-- Score ring -->
+  <div class="score-ring-wrap">
+    <svg width="180" height="180" viewBox="0 0 180 180" style="display:block;margin:0 auto;">
+      <circle cx="90" cy="90" r="72" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="12"/>
+      <circle cx="90" cy="90" r="72" fill="none" id="score-arc"
+        stroke="url(#sg)" stroke-width="12" stroke-linecap="round"
+        stroke-dasharray="452.4" stroke-dashoffset="452.4"
+        transform="rotate(-90 90 90)" style="transition:stroke-dashoffset 1.2s ease;"/>
+      <defs>
+        <linearGradient id="sg" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%"   stop-color="#00e5a0"/>
+          <stop offset="100%" stop-color="#00b4d8"/>
+        </linearGradient>
+      </defs>
+      <text x="90" y="84" text-anchor="middle" font-family="Syne,sans-serif"
+            font-size="32" font-weight="800" fill="#00e5a0" id="score-pct">—%</text>
+      <text x="90" y="106" text-anchor="middle" font-family="DM Sans,sans-serif"
+            font-size="12" fill="#64748b">Your Score</text>
+    </svg>
+  </div>
+
+  <!-- Breakdown -->
+  <div class="grid-4 mb-8" id="breakdown"></div>
+
+  <!-- Section performance -->
+  <div class="card mb-8" id="section-card" style="display:none;">
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;margin-bottom:20px;">Score Breakdown</h3>
+    <div id="section-bars"></div>
+  </div>
+
+  <!-- Answer review -->
+  <div class="flex justify-between items-center mb-4">
+    <h3 style="font-family:var(--font-head);font-size:1.1rem;">Answer Review</h3>
+  </div>
+  <div id="answer-review"></div>
+
+  <div class="flex gap-3 mt-8 justify-center">
+    <a href="/dashboard" class="btn-ghost">← Dashboard</a>
+    <a href="/my-tests"  class="btn-ghost">All Tests</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const params     = new URLSearchParams(location.search);
+const ATTEMPT_ID = "{{ attempt_id }}";
+const TEST_ID    = params.get("test");
+
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!Auth.requireAuth()) return;
+  if (!ATTEMPT_ID || !TEST_ID) {
+    $("loading").textContent = "Missing attempt or test ID."; return;
+  }
+  try {
+    const data    = await API.getResults(TEST_ID, ATTEMPT_ID);
+    const attempt = data.attempt;
+    const answers = data.answers;
+
+    hide($("loading")); show($("results-ui"));
+
+    $("test-title-result").textContent = attempt?.test_title || TEST_ID;
+
+    const pct     = attempt?.percentage || 0;
+    const score   = attempt?.score      || 0;
+    const maxM    = attempt?.max_marks  || 0;
+    const correct = attempt?.correct    || 0;
+    const wrong   = attempt?.wrong      || 0;
+    const skipped = attempt?.skipped    || 0;
+
+    // Animate score ring
+    const circumference = 452.4;
+    setTimeout(() => {
+      $("score-arc").style.strokeDashoffset = circumference - (circumference * pct / 100);
+      $("score-pct").textContent = pct.toFixed(1) + "%";
+    }, 200);
+
+    // Breakdown cards
+    const bItems = [
+      { label:"Marks Obtained", val:score.toFixed(2), color:"var(--accent)" },
+      { label:"Total Questions", val:correct+wrong+skipped },
+      { label:"Correct",  val:correct, color:"var(--accent)" },
+      { label:"Wrong",    val:wrong,   color:"var(--danger)" },
+    ];
+    $("breakdown").innerHTML = bItems.map(b => `
+      <div class="card card-sm" style="text-align:center;">
+        <div style="font-family:var(--font-head);font-size:1.8rem;font-weight:800;color:${b.color||"var(--text)"};">${b.val}</div>
+        <div style="font-size:0.78rem;color:var(--muted);margin-top:4px;">${b.label}</div>
+      </div>`).join("");
+
+    // Answer review
+    const reviewEl = $("answer-review");
+    if (!answers.length) {
+      reviewEl.innerHTML = `<div style="color:var(--muted);">No answer data available.</div>`;
+    } else {
+      reviewEl.innerHTML = answers.map(a => {
+        const cls   = a.is_correct ? "correct" : (a.selected_indices?.length ? "wrong" : "");
+        const opts  = (a.options || []);
+        const selTxt = (a.selected_indices || []).map(i => opts[i]?.text || `Option ${i+1}`).join(", ") || "Skipped";
+        const corTxt = (a.correct_indices || []).map(i => opts[i]?.text || `Option ${i+1}`).join(", ");
+        const marksColor = a.marks_awarded > 0 ? "var(--accent)" : a.marks_awarded < 0 ? "var(--danger)" : "var(--muted)";
+        return `
+          <div class="answer-review-item ${cls}" style="margin-bottom:10px;">
+            <div class="answer-q">${a.question_text || ""}</div>
+            <div class="answer-chips">
+              <span class="badge ${a.is_correct ? "badge-green" : (a.selected_indices?.length ? "badge-red" : "badge-gray")}">
+                ${a.is_correct ? "✓ Correct" : (a.selected_indices?.length ? "✗ Wrong" : "— Skipped")}
+              </span>
+              <span class="badge badge-gray">Your answer: ${selTxt}</span>
+              ${!a.is_correct && corTxt ? `<span class="badge badge-green">Correct: ${corTxt}</span>` : ""}
+              <span style="font-size:0.75rem;color:${marksColor};margin-left:4px;">
+                ${a.marks_awarded > 0 ? "+" : ""}${a.marks_awarded?.toFixed(2) || 0} marks
+              </span>
+            </div>
+          </div>`;
+      }).join("");
+    }
+  } catch(e) {
+    $("loading").textContent = "Failed to load results: " + e.message;
+    show($("loading")); hide($("results-ui"));
+  }
+});
+</script>
+{% endblock %}
